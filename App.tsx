@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { api, NichtAngemeldet } from './src/api';
+import { api, istBeispiel, NichtAngemeldet } from './src/api';
+import { INHABER_ANSICHT } from './src/einstellungen';
 import { Anmelden } from './src/screens/Anmelden';
 import { Buchen } from './src/screens/Buchen';
 import { Heute } from './src/screens/Heute';
@@ -54,7 +55,8 @@ function Inhalt() {
   const [daten, setDaten] = useState<KontoDaten | null>(null);
   const [laedt, setLaedt] = useState(false);
 
-  const rolle = sitzung?.rolle ?? null;
+  // Bennys Bereich mit Beispieldaten gibt es nur in der Vorschau. Echt nur, wenn der Server die Rolle vergibt.
+  const rolle = sitzung?.rolle === 'inhaber' && !INHABER_ANSICHT && sitzung.schluessel.startsWith('beispiel-') ? null : sitzung?.rolle ?? null;
   const reiter = rolle === 'inhaber' ? INHABER : KUNDE;
 
   const lade = useCallback(async () => {
@@ -100,6 +102,9 @@ function Inhalt() {
     <View style={st.aussen}>
       <View style={[st.app, { paddingTop: rand.top }]}>
         <StatusBar style="dark" />
+        {bereit && rolle && istBeispiel() ? (
+          <View style={st.beispiel}><Text style={st.beispielText}>Beispieldaten · hier wird nichts gebucht oder verschickt</Text></View>
+        ) : null}
         {meldung ? <View style={{ paddingHorizontal: 16, paddingTop: 8 }}><Hinweis text={meldung} /></View> : null}
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {seite}
@@ -121,6 +126,8 @@ export default function App() {
 }
 
 const st = StyleSheet.create({
+  beispiel: { backgroundColor: farbe.orange, paddingVertical: 6, paddingHorizontal: 12 },
+  beispielText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600', textAlign: 'center' },
   // Im Browser wird die App in Handybreite gezeigt.
   aussen: { flex: 1, backgroundColor: Platform.OS === 'web' ? '#E9E2D3' : farbe.bg, alignItems: 'center' },
   app: { flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 430 : undefined, backgroundColor: farbe.bg },

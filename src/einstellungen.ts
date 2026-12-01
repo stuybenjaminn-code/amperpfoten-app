@@ -20,6 +20,10 @@ export const BEISPIELDATEN = MODUS === 'vorschau';
 /** true: Auf der Anmeldeseite steht der Kasten „Mit Beispieldaten ansehen“. */
 export const BEISPIEL_KASTEN = MODUS !== 'echt';
 
+/** true: Bennys Bereich („Mein Tag“) lässt sich mit Beispieldaten ansehen. Nur in der Vorschau im Browser,
+ *  nie in einer Fassung, die Kunden oder Tester bekommen. Echt sieht ihn nur, wem der Server die Rolle „inhaber“ gibt. */
+export const INHABER_ANSICHT = MODUS === 'vorschau';
+
 export const TELEFON = '+491773830227';
 export const TELEFON_ANZEIGE = '0177 3830227';
 export const WHATSAPP = 'https://wa.me/491773830227';

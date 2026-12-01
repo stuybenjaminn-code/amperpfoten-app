@@ -5,7 +5,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Platform } from 'react-native';
 
 import { setzeSchluessel } from './api';
-import { BEISPIEL_KASTEN } from './einstellungen';
+import { BEISPIEL_KASTEN, INHABER_ANSICHT } from './einstellungen';
 import { Rolle } from './typen';
 
 type Sitzung = { schluessel: string; rolle: Rolle } | null;
@@ -39,7 +39,8 @@ export function SitzungAnbieter({ children }: { children: React.ReactNode }) {
         const roh = await speicher.lesen();
         const s = roh ? (JSON.parse(roh) as Sitzung) : null;
         const nurAnsehen = !!s?.schluessel && s.schluessel.startsWith('beispiel-');
-        if (s?.schluessel && (s.rolle === 'kunde' || s.rolle === 'inhaber') && (BEISPIEL_KASTEN || !nurAnsehen)) {
+        const rolleOk = s?.rolle === 'kunde' || (s?.rolle === 'inhaber' && (INHABER_ANSICHT || !nurAnsehen));
+        if (s?.schluessel && rolleOk && (BEISPIEL_KASTEN || !nurAnsehen)) {
           setzeSchluessel(s.schluessel);
           setSitzung(s);
         }

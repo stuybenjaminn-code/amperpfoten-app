@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { api } from '../api';
-import { BEISPIELDATEN, BEISPIEL_KASTEN } from '../einstellungen';
+import { BEISPIELDATEN, BEISPIEL_KASTEN, INHABER_ANSICHT } from '../einstellungen';
 import { useSitzung } from '../sitzung';
 import { farbe } from '../theme';
 import { Feld, H2, Hinweis, Kasten, Knopf, Leise, Seite, TextLink } from '../ui';
@@ -73,11 +73,11 @@ export function Anmelden({ zumBuchen }: { zumBuchen: () => void }) {
           <Leise>
             {BEISPIELDATEN
               ? 'Diese Version zeigt Beispieldaten. So sieht die App für Kunden und für Benny aus:'
-              : 'Oben meldest du dich echt an, und „Termin buchen“ bucht echt. Hier kannst du die App mit Beispieldaten ansehen, auch Bennys Bereich:'}
+              : 'Oben meldest du dich echt an, und „Termin buchen“ bucht echt. Hier kannst du die App mit erfundenen Beispieldaten ansehen:'}
           </Leise>
           <View style={{ gap: 10 }}>
             <Knopf text="Als Kunde ansehen" art="rand" icon="person-outline" onPress={() => anmelden('beispiel-kunde', 'kunde')} />
-            <Knopf text="Als Benny ansehen" art="rand" icon="paw-outline" onPress={() => anmelden('beispiel-inhaber', 'inhaber')} />
+            {INHABER_ANSICHT ? <Knopf text="Als Benny ansehen" art="rand" icon="paw-outline" onPress={() => anmelden('beispiel-inhaber', 'inhaber')} /> : null}
           </View>
           <Text style={{ fontSize: 13, color: farbe.leise }}>
             {BEISPIELDATEN
