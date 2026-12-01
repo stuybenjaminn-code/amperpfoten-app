@@ -1,0 +1,130 @@
+// Verbindung zum Server von amperpfoten.de.
+//
+// termin.php: freie Zeiten und Buchung, so wie die Webseite es benutzt.
+// app.php: Anmeldung per Code, Kundendaten, Absagen, Fotos, Handy für Mitteilungen (gebaut und getestet am 01.12.2026).
+// Noch nicht auf dem Server: Bennys Bereich (runden, runde, foto). Die genaue Beschreibung liegt beim Projekt der Webseite.
+
+import { SERVER } from '../einstellungen';
+import { Anmeldung, Antwort, Api, Buchung, FreieZeiten, KontoDaten, Runde } from '../typen';
+
+let schluessel: string | null = null;
+export const setzeSchluessel = (s: string | null) => { schluessel = s; };
+
+// Die Anmeldung der App reist in einer eigenen Kopfzeile mit. Manche Server reichen „Authorization“ nicht an PHP weiter.
+const kopf = (): Record<string, string> => (schluessel ? { 'X-Ampf-Schluessel': schluessel } : {});
+
+/** Ein Foto von der Runde. Der Server gibt es nur mit dem Schlüssel heraus. */
+export const serverBild = (id: string, klein: boolean) => ({
+  uri: `${SERVER}/app.php?bild=${encodeURIComponent(id)}${klein ? '&klein=1' : ''}`,
+  headers: kopf(),
+});
+
+const KEINE_VERBINDUNG = 'Keine Verbindung. Bitte prüf dein Internet und versuch es noch einmal.';
+
+/** Wird geworfen, wenn der Server die Anmeldung nicht mehr kennt. */
+export class NichtAngemeldet extends Error {}
+
+async function holen<T>(pfad: string, daten?: Record<string, string>): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(SERVER + pfad, {
+      method: daten ? 'POST' : 'GET',
+      headers: {
+        Accept: 'application/json',
+        ...kopf(),
+        ...(daten ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+      },
+      body: daten ? new URLSearchParams(daten).toString() : undefined,
+    });
+  } catch {
+    throw new Error(KEINE_VERBINDUNG);
+  }
+  if (r.status === 401) throw new NichtAngemeldet();
+  let j: any = null;
+  try { j = await r.json(); } catch { /* keine lesbare Antwort */ }
+  if (!j) throw new Error('Der Server hat nicht verständlich geantwortet. Bitte versuch es später noch einmal.');
+  return j as T;
+}
+
+const antwort = async (pfad: string, daten: Record<string, string>): Promise<Antwort> => {
+  try {
+    const j = await holen<Partial<Antwort>>(pfad, daten);
+    return { ok: !!j.ok, text: j.text ?? (j.ok ? '' : 'Das hat nicht geklappt.') };
+  } catch (e) {
+    if (e instanceof NichtAngemeldet) throw e;
+    return { ok: false, text: e instanceof Error ? e.message : KEINE_VERBINDUNG };
+  }
+};
+
+export const server: Api = {
+  // --- gibt es schon (termin.php) ---
+
+  async freieZeiten(leistung, von) {
+    const j = await holen<{ ok: boolean; text?: string } & Partial<FreieZeiten>>(
+      `/termin.php?aktion=frei&leistung=${encodeURIComponent(leistung)}${von ? '&von=' + encodeURIComponent(von) : ''}&tage=14`,
+    );
+    if (!j.ok || !j.tage) throw new Error(j.text ?? 'Die freien Zeiten können gerade nicht geladen werden.');
+    return { tage: j.tage, mehr: !!j.mehr, naechster: j.naechster || undefined };
+  },
+
+  buchen(b: Buchung) {
+    // Dieselben Felder wie das Formular auf der Webseite.
+    return antwort('/termin.php?aktion=buchen', {
+      aktion: 'buchen', leistung: b.leistung, datum: b.datum, uhrzeit: b.uhrzeit,
+      name: b.name, hund: b.hund, telefon: b.telefon, email: b.email, adresse: b.adresse,
+      ...(b.karte ? { karte: 'on' } : {}),
+      nachricht: b.nachricht, website: '', t: String(b.geoeffnet), einwilligung: 'on',
+    });
+  },
+
+  // --- app.php ---
+
+  codeAnfordern: (email) => antwort('/app.php?aktion=code', { email }),
+
+  async anmelden(email, code): Promise<Anmeldung> {
+    try {
+      const j = await holen<Partial<Anmeldung>>('/app.php?aktion=anmelden', { email, code });
+      return { ok: !!j.ok, text: j.text ?? '', schluessel: j.schluessel, rolle: j.rolle };
+    } catch (e) {
+      return { ok: false, text: e instanceof Error && e.message ? e.message : KEINE_VERBINDUNG };
+    }
+  },
+
+  async daten() {
+    const j = await holen<KontoDaten & { ok?: boolean; text?: string }>('/app.php?aktion=daten');
+    if (!j.ok) throw new Error(j.text ?? 'Die Daten können gerade nicht geladen werden.');
+    return j;
+  },
+  absagen: (id) => antwort('/app.php?aktion=absagen', { id }),
+  mitteilungenAnmelden: (geraet, an) => antwort('/app.php?aktion=geraet', { geraet: geraet ?? '', an: an ? '1' : '0' }),
+  zugangLoeschen: () => antwort('/app.php?aktion=loeschen', {}),
+  abmelden: () => antwort('/app.php?aktion=abmelden', {}),
+
+  // --- Bennys Bereich: kommt in der nächsten Stufe ---
+
+  async runden() {
+    const j = await holen<{ runden?: Runde[] }>('/app.php?aktion=runden');
+    return j.runden ?? [];
+  },
+  rundeMelden: (id, stand) => antwort('/app.php?aktion=runde', { id, stand }),
+
+  async fotoSenden(rundeId, hund, datei) {
+    const fd = new FormData();
+    fd.append('runde', rundeId);
+    fd.append('hund', hund);
+    // So erwartet React Native eine Datei im Formular.
+    fd.append('foto', { uri: datei, name: 'foto.jpg', type: 'image/jpeg' } as unknown as Blob);
+    try {
+      const r = await fetch(SERVER + '/app.php?aktion=foto', {
+        method: 'POST', body: fd,
+        headers: { Accept: 'application/json', ...kopf() },
+      });
+      if (r.status === 401) throw new NichtAngemeldet();
+      const j = await r.json();
+      return { ok: !!j.ok, text: j.text ?? '' };
+    } catch (e) {
+      if (e instanceof NichtAngemeldet) throw e;
+      return { ok: false, text: KEINE_VERBINDUNG };
+    }
+  },
+};

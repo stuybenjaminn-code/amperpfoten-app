@@ -1,0 +1,130 @@
+import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { api, NichtAngemeldet } from './src/api';
+import { Anmelden } from './src/screens/Anmelden';
+import { Buchen } from './src/screens/Buchen';
+import { Heute } from './src/screens/Heute';
+import { Mehr } from './src/screens/Mehr';
+import { Runden } from './src/screens/Runden';
+import { Termine } from './src/screens/Termine';
+import { SitzungAnbieter, useSitzung } from './src/sitzung';
+import { farbe } from './src/theme';
+import { KontoDaten } from './src/typen';
+import { Hinweis, Laden } from './src/ui';
+
+type Reiter = { id: string; name: string; icon: keyof typeof Ionicons.glyphMap; iconAn: keyof typeof Ionicons.glyphMap };
+
+const KUNDE: Reiter[] = [
+  { id: 'termine', name: 'Termine', icon: 'calendar-outline', iconAn: 'calendar' },
+  { id: 'buchen', name: 'Buchen', icon: 'add-circle-outline', iconAn: 'add-circle' },
+  { id: 'runden', name: 'Runden', icon: 'images-outline', iconAn: 'images' },
+  { id: 'mehr', name: 'Mehr', icon: 'ellipsis-horizontal-circle-outline', iconAn: 'ellipsis-horizontal-circle' },
+];
+const INHABER: Reiter[] = [
+  { id: 'heute', name: 'Mein Tag', icon: 'paw-outline', iconAn: 'paw' },
+  { id: 'mehr', name: 'Mehr', icon: 'ellipsis-horizontal-circle-outline', iconAn: 'ellipsis-horizontal-circle' },
+];
+
+function Leiste({ reiter, aktiv, wechsle }: { reiter: Reiter[]; aktiv: string; wechsle: (id: string) => void }) {
+  const rand = useSafeAreaInsets();
+  return (
+    <View style={[st.leiste, { paddingBottom: Math.max(rand.bottom, 8) }]} accessibilityRole="tablist">
+      {reiter.map((r) => {
+        const an = r.id === aktiv;
+        return (
+          <Pressable key={r.id} onPress={() => wechsle(r.id)} style={st.reiter} accessibilityRole="tab" accessibilityState={{ selected: an }} accessibilityLabel={r.name}>
+            <Ionicons name={an ? r.iconAn : r.icon} size={25} color={an ? farbe.orange : farbe.leise} />
+            <Text style={[st.reiterText, an && { color: farbe.orange }]}>{r.name}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function Inhalt() {
+  const rand = useSafeAreaInsets();
+  const { bereit, sitzung, abmelden, meldung, melde } = useSitzung();
+  const [aktiv, setAktiv] = useState('termine');
+  const [gastBucht, setGastBucht] = useState(false);
+  const [daten, setDaten] = useState<KontoDaten | null>(null);
+  const [laedt, setLaedt] = useState(false);
+
+  const rolle = sitzung?.rolle ?? null;
+  const reiter = rolle === 'inhaber' ? INHABER : KUNDE;
+
+  const lade = useCallback(async () => {
+    setLaedt(true);
+    try {
+      setDaten(await api.daten());
+    } catch (e) {
+      if (e instanceof NichtAngemeldet) { await abmelden(); melde('Bitte melde dich noch einmal an.'); }
+      else melde(e instanceof Error ? e.message : 'Die Daten können gerade nicht geladen werden.');
+    }
+    setLaedt(false);
+  }, [abmelden, melde]);
+
+  useEffect(() => {
+    setDaten(null);
+    setGastBucht(false);
+    setAktiv(rolle === 'inhaber' ? 'heute' : 'termine');
+    if (rolle === 'kunde') lade();
+  }, [rolle, lade]);
+
+  // Zurück-Taste bei Android: erst zum ersten Reiter, dann App schließen.
+  useEffect(() => {
+    const zu = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!rolle && gastBucht) { setGastBucht(false); return true; }
+      if (rolle && aktiv !== reiter[0].id) { setAktiv(reiter[0].id); return true; }
+      return false;
+    });
+    return () => zu.remove();
+  }, [rolle, aktiv, reiter, gastBucht]);
+
+  let seite: React.ReactNode;
+  if (!bereit) seite = <Laden />;
+  else if (!rolle) seite = gastBucht
+    ? <Buchen daten={null} gebucht={() => {}} zurueck={() => setGastBucht(false)} />
+    : <Anmelden zumBuchen={() => setGastBucht(true)} />;
+  else if (aktiv === 'heute') seite = <Heute />;
+  else if (aktiv === 'termine') seite = <Termine daten={daten} laedt={laedt} neuLaden={lade} zumBuchen={() => setAktiv('buchen')} />;
+  else if (aktiv === 'buchen') seite = <Buchen key={daten ? 'mit' : 'ohne'} daten={daten} gebucht={lade} />;
+  else if (aktiv === 'runden') seite = <Runden daten={daten} laedt={laedt} neuLaden={lade} />;
+  else seite = <Mehr key={daten?.mitteilungen ? 'an' : 'aus'} mail={rolle === 'kunde' ? daten?.mail : undefined} inhaber={rolle === 'inhaber'} mitteilungen={daten?.mitteilungen} />;
+
+  return (
+    <View style={st.aussen}>
+      <View style={[st.app, { paddingTop: rand.top }]}>
+        <StatusBar style="dark" />
+        {meldung ? <View style={{ paddingHorizontal: 16, paddingTop: 8 }}><Hinweis text={meldung} /></View> : null}
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          {seite}
+        </KeyboardAvoidingView>
+        {bereit && rolle ? <Leiste reiter={reiter} aktiv={aktiv} wechsle={setAktiv} /> : null}
+      </View>
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <SitzungAnbieter>
+        <Inhalt />
+      </SitzungAnbieter>
+    </SafeAreaProvider>
+  );
+}
+
+const st = StyleSheet.create({
+  // Im Browser wird die App in Handybreite gezeigt.
+  aussen: { flex: 1, backgroundColor: Platform.OS === 'web' ? '#E9E2D3' : farbe.bg, alignItems: 'center' },
+  app: { flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 430 : undefined, backgroundColor: farbe.bg },
+  leiste: { flexDirection: 'row', backgroundColor: farbe.flaeche, borderTopWidth: 1, borderTopColor: farbe.linie, paddingTop: 6 },
+  reiter: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 50 },
+  reiterText: { fontSize: 12, fontWeight: '600', color: farbe.leise },
+});

@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "Amperpfoten",
+    "slug": "amperpfoten",
+    "version": "0.1.3",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F6F1E7",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "de.amperpfoten.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryUsageDescription": "Damit du Fotos von der Runde auswählen und an die Halter schicken kannst."
+      }
+    },
+    "android": {
+      "package": "de.amperpfoten.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#1F4D3A",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#E07A2F"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Damit du Fotos von der Runde auswählen und an die Halter schicken kannst."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#F6F1E7"
+        }
+      ]
+    ]
+  }
+}
