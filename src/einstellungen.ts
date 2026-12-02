@@ -12,7 +12,7 @@ export const SERVER = 'https://amperpfoten.de';
  * - 'echt': die Fassung für den App Store. Wie 'test', aber ohne den Kasten mit Beispieldaten.
  */
 export type Modus = 'vorschau' | 'test' | 'echt';
-export const MODUS = 'test' as Modus;
+export const MODUS = 'echt' as Modus;
 
 /** true: Die ganze App läuft mit Beispieldaten. */
 export const BEISPIELDATEN = MODUS === 'vorschau';
