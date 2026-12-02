@@ -3,7 +3,7 @@
 
 import { heuteIso, plusTage } from '../datum';
 import {
-  Anmeldung, Antwort, Api, Buchung, FreieZeiten, FreierTag, KontoDaten, LEISTUNGEN, Leistung, Runde, RundenStand, Termin,
+  Anmeldung, Antwort, Api, Buchung, FreieZeiten, FreierTag, KontoDaten, LEISTUNGEN, Leistung, MeinTag, Monat, Runde, RundenStand, Termin,
 } from '../typen';
 
 const warte = (ms = 350) => new Promise<void>((r) => setTimeout(r, ms));
@@ -12,6 +12,24 @@ const EINZEL = ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '
 const PREIS: Record<Leistung, number> = { gruppe: 18.5, einzel30: 15, einzel60: 30, kennenlernen: 0 };
 
 export const BEISPIEL_CODE = '123456';
+
+/** Die letzten 30 Tage, wie das Kassenbuch sie überträgt. Erfundene Zahlen. */
+function beispielMonat(): Monat {
+  const h = heuteIso();
+  const z = (tage: number, zeit: string, leistung: string, wer: string, betrag: number, zustand: 'bezahlt' | 'offen' | 'karte') =>
+    ({ datum: plusTage(h, tage), zeit, leistung, wer, betrag, zustand });
+  const zeilen = [
+    z(0, '09:00', 'Gruppen-Gassi', 'Nala (Jonas)', 18.5, 'offen'),
+    z(0, '09:00', 'Gruppen-Gassi', 'Emil (Petra)', 18.5, 'bezahlt'),
+    z(-2, '13:00', 'Gruppen-Gassi', 'Balu (Anna)', 0, 'karte'),
+    z(-2, '17:00', 'Einzel-Gassi 30 Min.', 'Oskar (Lea)', 15, 'bezahlt'),
+    z(-5, '09:00', 'Gruppen-Gassi', 'Frieda (Tom)', 18.5, 'offen'),
+    z(-9, '', '10er-Karte Gruppe', 'Balu (Anna)', 150, 'bezahlt'),
+    z(-14, '13:00', 'Gruppen-Gassi', 'Nala (Jonas)', 18.5, 'bezahlt'),
+  ];
+  const summe = (zustand: string) => zeilen.filter((x) => x.zustand === zustand).reduce((n, x) => n + x.betrag, 0);
+  return { tage: 30, von: plusTage(h, -30), stand: new Date().toISOString(), eingenommen: summe('bezahlt'), offen: summe('offen'), zeilen };
+}
 
 function anfang(): { konto: KontoDaten; runden: Runde[] } {
   const h = heuteIso();
@@ -43,27 +61,27 @@ function anfang(): { konto: KontoDaten; runden: Runde[] } {
       {
         id: 'r1', datum: h, zeit: '09:00', leistung: 'Gruppen-Gassi', stand: 'beendet',
         hunde: [
-          { hund: 'Nala', halter: 'Jonas Muster', adresse: 'Amperstraße 3, Olching', foto: true },
-          { hund: 'Emil', halter: 'Petra Probe', adresse: 'Ringweg 12, Esting', foto: true },
+          { id: 'h2', hund: 'Nala', halter: 'Jonas Muster', adresse: 'Amperstraße 3, Olching', foto: true },
+          { id: 'h3', hund: 'Emil', halter: 'Petra Probe', adresse: 'Ringweg 12, Esting', foto: true },
         ],
       },
       {
         id: 'r2', datum: h, zeit: '13:00', leistung: 'Gruppen-Gassi', stand: 'geplant',
         hunde: [
-          { hund: 'Balu', halter: 'Anna Beispiel', adresse: 'Musterweg 1, Olching', hinweis: 'Schlüssel liegt beim Nachbarn. Kein Freilauf.' },
-          { hund: 'Nala', halter: 'Jonas Muster', adresse: 'Amperstraße 3, Olching' },
-          { hund: 'Frieda', halter: 'Tom Test', adresse: 'Feldweg 8, Geiselbullach', hinweis: 'Verträgt kein Rind.' },
+          { id: 'h4', hund: 'Balu', halter: 'Anna Beispiel', adresse: 'Musterweg 1, Olching', hinweis: 'Schlüssel liegt beim Nachbarn. Kein Freilauf.' },
+          { id: 'h5', hund: 'Nala', halter: 'Jonas Muster', adresse: 'Amperstraße 3, Olching' },
+          { id: 'h6', hund: 'Frieda', halter: 'Tom Test', adresse: 'Feldweg 8, Geiselbullach', hinweis: 'Verträgt kein Rind.' },
         ],
       },
       {
         id: 'r3', datum: h, zeit: '17:00', leistung: 'Einzel-Gassi 30 Min.', stand: 'geplant',
-        hunde: [{ hund: 'Oskar', halter: 'Lea Vorlage', adresse: 'Hauptstraße 40, Gröbenzell', hinweis: 'Senior, langsames Tempo.' }],
+        hunde: [{ id: 'h7', hund: 'Oskar', halter: 'Lea Vorlage', adresse: 'Hauptstraße 40, Gröbenzell', hinweis: 'Senior, langsames Tempo.' }],
       },
       {
         id: 'r4', datum: plusTage(h, 1), zeit: '09:00', leistung: 'Gruppen-Gassi', stand: 'geplant',
         hunde: [
-          { hund: 'Emil', halter: 'Petra Probe', adresse: 'Ringweg 12, Esting' },
-          { hund: 'Frieda', halter: 'Tom Test', adresse: 'Feldweg 8, Geiselbullach' },
+          { id: 'h8', hund: 'Emil', halter: 'Petra Probe', adresse: 'Ringweg 12, Esting' },
+          { id: 'h9', hund: 'Frieda', halter: 'Tom Test', adresse: 'Feldweg 8, Geiselbullach' },
         ],
       },
     ],
@@ -160,9 +178,9 @@ export const beispiel: Api = {
     return { ok: true, text: 'Dein Zugang ist gelöscht. Gebuchte Termine bleiben bestehen.' };
   },
 
-  async runden() {
+  async meinTag(): Promise<MeinTag> {
     await warte(200);
-    return JSON.parse(JSON.stringify(stand.runden)) as Runde[];
+    return { runden: JSON.parse(JSON.stringify(stand.runden)) as Runde[], monat: beispielMonat() };
   },
 
   async rundeMelden(id, neu: RundenStand) {
@@ -174,11 +192,11 @@ export const beispiel: Api = {
     return { ok: true, text: `Mitteilung geschickt an: ${namen}.` };
   },
 
-  async fotoSenden(rundeId, hund) {
+  async fotoSenden(rundeId, hundId) {
     await warte(500);
-    const h = stand.runden.find((x) => x.id === rundeId)?.hunde.find((x) => x.hund === hund);
+    const h = stand.runden.find((x) => x.id === rundeId)?.hunde.find((x) => x.id === hundId);
     if (!h) return { ok: false, text: 'Der Hund ist nicht in dieser Runde.' };
     h.foto = true;
-    return { ok: true, text: `Foto von ${hund} an ${h.halter.split(' ')[0]} geschickt.` };
+    return { ok: true, text: `Foto von ${h.hund} an ${h.halter.split(' ')[0]} geschickt.` };
   },
 };

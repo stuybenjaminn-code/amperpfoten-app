@@ -1,11 +1,11 @@
 // Verbindung zum Server von amperpfoten.de.
 //
 // termin.php: freie Zeiten und Buchung, so wie die Webseite es benutzt.
-// app.php: Anmeldung per Code, Kundendaten, Absagen, Fotos, Handy für Mitteilungen (gebaut und getestet am 01.12.2026).
-// Noch nicht auf dem Server: Bennys Bereich (runden, runde, foto). Die genaue Beschreibung liegt beim Projekt der Webseite.
+// app.php: Anmeldung per Code, Kundendaten, Absagen, Fotos, Handy für Mitteilungen,
+// dazu Bennys Bereich „Mein Tag“ (runden, runde, foto). Die genaue Beschreibung liegt beim Projekt der Webseite.
 
 import { SERVER } from '../einstellungen';
-import { Anmeldung, Antwort, Api, Buchung, FreieZeiten, KontoDaten, Runde } from '../typen';
+import { Anmeldung, Antwort, Api, Buchung, FreieZeiten, KontoDaten, MeinTag } from '../typen';
 
 let schluessel: string | null = null;
 export const setzeSchluessel = (s: string | null) => { schluessel = s; };
@@ -100,18 +100,19 @@ export const server: Api = {
   zugangLoeschen: () => antwort('/app.php?aktion=loeschen', {}),
   abmelden: () => antwort('/app.php?aktion=abmelden', {}),
 
-  // --- Bennys Bereich: kommt in der nächsten Stufe ---
+  // --- Bennys Bereich ---
 
-  async runden() {
-    const j = await holen<{ runden?: Runde[] }>('/app.php?aktion=runden');
-    return j.runden ?? [];
+  async meinTag() {
+    const j = await holen<Partial<MeinTag> & { ok?: boolean; text?: string }>('/app.php?aktion=runden');
+    if (!j.ok) throw new Error(j.text ?? 'Die Runden können gerade nicht geladen werden.');
+    return { runden: j.runden ?? [], monat: j.monat ?? null, kassenbuch: j.kassenbuch || undefined };
   },
   rundeMelden: (id, stand) => antwort('/app.php?aktion=runde', { id, stand }),
 
-  async fotoSenden(rundeId, hund, datei) {
+  async fotoSenden(rundeId, hundId, datei) {
     const fd = new FormData();
     fd.append('runde', rundeId);
-    fd.append('hund', hund);
+    fd.append('hund', hundId);
     // So erwartet React Native eine Datei im Formular.
     fd.append('foto', { uri: datei, name: 'foto.jpg', type: 'image/jpeg' } as unknown as Blob);
     try {
@@ -120,8 +121,10 @@ export const server: Api = {
         headers: { Accept: 'application/json', ...kopf() },
       });
       if (r.status === 401) throw new NichtAngemeldet();
-      const j = await r.json();
-      return { ok: !!j.ok, text: j.text ?? '' };
+      let j: any = null;
+      try { j = await r.json(); } catch { /* keine lesbare Antwort, zum Beispiel wenn das Foto dem Server zu groß war */ }
+      if (!j) return { ok: false, text: 'Das Foto ist nicht angekommen. Vielleicht ist es zu groß. Bitte versuch es noch einmal.' };
+      return { ok: !!j.ok, text: j.text ?? (j.ok ? '' : 'Das hat nicht geklappt.') };
     } catch (e) {
       if (e instanceof NichtAngemeldet) throw e;
       return { ok: false, text: KEINE_VERBINDUNG };

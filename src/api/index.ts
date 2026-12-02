@@ -45,7 +45,7 @@ export const api: Api = {
   mitteilungenAnmelden: (...a) => quelle().mitteilungenAnmelden(...a),
   zugangLoeschen: (...a) => quelle().zugangLoeschen(...a),
   abmelden: (...a) => quelle().abmelden(...a),
-  runden: (...a) => quelle().runden(...a),
+  meinTag: (...a) => quelle().meinTag(...a),
   rundeMelden: (...a) => quelle().rundeMelden(...a),
   fotoSenden: (...a) => quelle().fotoSenden(...a),
 };

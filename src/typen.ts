@@ -73,8 +73,34 @@ export type Anmeldung = Antwort & { schluessel?: string; rolle?: Rolle };
 
 // Bennys Bereich
 export type RundenStand = 'geplant' | 'unterwegs' | 'beendet';
-export type RundenHund = { hund: string; halter: string; adresse: string; telefon?: string; hinweis?: string; foto?: boolean };
+export type RundenHund = {
+  /** Kennung des Hundes in dieser Runde (zwei Hunde können gleich heißen). */
+  id: string;
+  hund: string;
+  halter: string;
+  /** Leer, wenn der Server sie nicht kennt (Termin aus dem Kassenbuch ohne Online-Buchung). */
+  adresse: string;
+  telefon?: string;
+  hinweis?: string;
+  /** Heute wurde schon ein Foto geschickt. */
+  foto?: boolean;
+  /** false: Der Halter steht noch nicht im Kundenbereich, ein Foto kann nirgends hin. */
+  fotoGeht?: boolean;
+  /** Der Halter hat die App und bekommt Mitteilungen. */
+  app?: boolean;
+};
 export type Runde = { id: string; datum: string; zeit: string; leistung: string; stand: RundenStand; hunde: RundenHund[] };
+
+/** Eine Buchung aus dem Kassenbuch, so wie Benny sie in den letzten 30 Tagen sieht. */
+export type MonatsZeile = { datum: string; zeit: string; leistung: string; wer: string; betrag: number; zustand: Zustand };
+export type Monat = { tage: number; von: string; stand: string; eingenommen: number; offen: number; zeilen: MonatsZeile[] };
+export type MeinTag = {
+  runden: Runde[];
+  /** null: Das Kassenbuch hat die letzten 30 Tage noch nicht übertragen. */
+  monat: Monat | null;
+  /** Adresse des Kassenbuchs. Kommt vom Server und nur für Benny. */
+  kassenbuch?: string;
+};
 
 export interface Api {
   freieZeiten(leistung: Leistung, von?: string): Promise<FreieZeiten>;
@@ -86,7 +112,8 @@ export interface Api {
   mitteilungenAnmelden(geraet: string | null, an: boolean): Promise<Antwort>;
   zugangLoeschen(): Promise<Antwort>;
   abmelden(): Promise<Antwort>;
-  runden(): Promise<Runde[]>;
+  meinTag(): Promise<MeinTag>;
   rundeMelden(id: string, stand: RundenStand): Promise<Antwort>;
-  fotoSenden(rundeId: string, hund: string, datei: string): Promise<Antwort>;
+  /** hundId = RundenHund.id */
+  fotoSenden(rundeId: string, hundId: string, datei: string): Promise<Antwort>;
 }

@@ -12,7 +12,7 @@ Die App von [Amperpfoten Olching](https://amperpfoten.de), dem Gassi-Service an 
 - Mitteilungen aufs Handy ein- und ausschalten
 - Zugang löschen
 
-Dazu kommt ein eigener Bereich für den Inhaber („Mein Tag“) mit den Runden von heute und morgen.
+Dazu kommt ein eigener Bereich für den Inhaber („Mein Tag“): die Runden von heute und morgen, den Haltern mit einem Tipp Bescheid geben, Fotos schicken und die Buchungen der letzten 30 Tage mit den Summen.
 
 ## Aufbau
 

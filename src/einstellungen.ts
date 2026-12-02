@@ -8,7 +8,7 @@ export const SERVER = 'https://amperpfoten.de';
  * - 'vorschau': alles mit Beispieldaten (die Vorschau im Browser). Es wird nichts gebucht.
  * - 'test': die Testversion fürs Handy. Anmelden, Termine, Absagen, Fotos und Buchen laufen echt
  *   über den Server. Zusätzlich gibt es auf der Anmeldeseite einen Kasten, um die App mit
- *   Beispieldaten anzusehen (auch Bennys Bereich, den der Server noch nicht kann).
+ *   Beispieldaten anzusehen. Bennys Bereich („Mein Tag“) kommt echt vom Server, sobald Benny sich mit seiner Adresse anmeldet.
  * - 'echt': die Fassung für den App Store. Wie 'test', aber ohne den Kasten mit Beispieldaten.
  */
 export type Modus = 'vorschau' | 'test' | 'echt';
