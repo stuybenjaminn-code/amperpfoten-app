@@ -2,6 +2,7 @@
   "expo": {
     "name": "Amperpfoten",
     "slug": "amperpfoten",
+    "owner": "amperpfoten",
     "version": "0.1.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -53,6 +54,11 @@
           "backgroundColor": "#F6F1E7"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "b7a37341-424f-4cdb-9b91-7eb7c9f418df"
+      }
+    }
   }
 }
