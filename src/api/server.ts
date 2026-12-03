@@ -115,19 +115,32 @@ export const server: Api = {
     fd.append('hund', hundId);
     // So erwartet React Native eine Datei im Formular.
     fd.append('foto', { uri: datei, name: 'foto.jpg', type: 'image/jpeg' } as unknown as Blob);
-    try {
-      const r = await fetch(SERVER + '/app.php?aktion=foto', {
-        method: 'POST', body: fd,
-        headers: { Accept: 'application/json', ...kopf() },
-      });
-      if (r.status === 401) throw new NichtAngemeldet();
-      let j: any = null;
-      try { j = await r.json(); } catch { /* keine lesbare Antwort, zum Beispiel wenn das Foto dem Server zu groß war */ }
-      if (!j) return { ok: false, text: 'Das Foto ist nicht angekommen. Vielleicht ist es zu groß. Bitte versuch es noch einmal.' };
-      return { ok: !!j.ok, text: j.text ?? (j.ok ? '' : 'Das hat nicht geklappt.') };
-    } catch (e) {
-      if (e instanceof NichtAngemeldet) throw e;
-      return { ok: false, text: KEINE_VERBINDUNG };
+    // Fotos gehen über XMLHttpRequest: Das versteht Dateien im Formular sicher, auch wenn fetch es nicht tut
+    // (03.12.2026: in 1.0.0 kam beim Foto „Keine Verbindung“, obwohl der Server erreichbar war).
+    const x = await new Promise<{ status: number; text: string } | { fehler: string }>((fertig) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', SERVER + '/app.php?aktion=foto');
+      xhr.setRequestHeader('Accept', 'application/json');
+      const k = kopf();
+      for (const n of Object.keys(k)) xhr.setRequestHeader(n, k[n]);
+      xhr.timeout = 120000;
+      xhr.onload = () => fertig({ status: xhr.status, text: xhr.responseText || '' });
+      xhr.onerror = () => fertig({ fehler: 'netz' });
+      xhr.ontimeout = () => fertig({ fehler: 'zeit' });
+      xhr.send(fd as any);
+    });
+    if ('fehler' in x) {
+      return {
+        ok: false,
+        text: x.fehler === 'zeit'
+          ? 'Das Hochladen hat zu lange gedauert. Bitte versuch es mit besserem Empfang noch einmal.'
+          : 'Das Foto konnte nicht geschickt werden. Bitte versuch es noch einmal oder schick es über das Kassenbuch.',
+      };
     }
+    if (x.status === 401) throw new NichtAngemeldet();
+    let j: any = null;
+    try { j = JSON.parse(x.text); } catch { /* keine lesbare Antwort, zum Beispiel wenn das Foto dem Server zu groß war */ }
+    if (!j) return { ok: false, text: `Das Foto ist nicht angekommen (Server ${x.status}). Bitte versuch es noch einmal.` };
+    return { ok: !!j.ok, text: j.text ?? (j.ok ? '' : 'Das hat nicht geklappt.') };
   },
 };

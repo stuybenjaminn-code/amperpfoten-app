@@ -123,7 +123,7 @@ export function Heute() {
   };
 
   const foto = async (r: Runde, h: RundenHund) => {
-    const wahl = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+    const wahl = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6 });
     if (wahl.canceled || !wahl.assets[0]) return;
     setBeschaeftigt(r.id + h.id);
     try {
@@ -131,6 +131,7 @@ export function Heute() {
       setMeldung({ text: a.text, fehler: !a.ok });
     } catch (e) {
       if (e instanceof NichtAngemeldet) { await raus(); return; }
+      setMeldung({ text: 'Das Foto konnte nicht geschickt werden. Bitte versuch es noch einmal.', fehler: true });
     }
     setBeschaeftigt(null);
     await lade();
