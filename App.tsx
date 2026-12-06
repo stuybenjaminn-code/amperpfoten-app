@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, istBeispiel, NichtAngemeldet } from './src/api';
@@ -75,6 +75,17 @@ function Inhalt() {
     setGastBucht(false);
     setAktiv(rolle === 'inhaber' ? 'heute' : 'termine');
     if (rolle === 'kunde') lade();
+  }, [rolle, lade]);
+
+  // Kommt die App wieder nach vorn (zum Beispiel nach dem Bezahlen im Browser), holt sie den neuen Stand.
+  useEffect(() => {
+    if (rolle !== 'kunde') return;
+    let vorher = AppState.currentState;
+    const zu = AppState.addEventListener('change', (jetzt) => {
+      if (vorher !== 'active' && jetzt === 'active') lade();
+      vorher = jetzt;
+    });
+    return () => zu.remove();
   }, [rolle, lade]);
 
   // Zurück-Taste bei Android: erst zum ersten Reiter, dann App schließen.

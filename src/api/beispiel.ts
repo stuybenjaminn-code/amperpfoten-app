@@ -56,6 +56,12 @@ function anfang(): { konto: KontoDaten; runden: Runde[] } {
         { id: 'b3', datum: plusTage(h, -5), art: 'foto', adresse: 'https://amperpfoten.de/bilder/gebiet-1100.jpg' },
       ],
       fotoTage: 92,
+      zahlen: {
+        an: true,
+        angebote: [{ id: 'karte10', name: '10er-Karte Gruppen-Gassi', betrag: 166.5, hinweis: '10 Gruppenrunden, 10 % günstiger als einzeln' }],
+        bezahlt: [],
+        karteNeu: false,
+      },
     },
     runden: [
       {
@@ -165,6 +171,11 @@ export const beispiel: Api = {
     await warte(150);
     stand.konto.mitteilungen = an;
     return { ok: true, text: '' };
+  },
+
+  async bezahlen() {
+    await warte();
+    return { ok: false, text: 'In der Vorschau wird nichts bezahlt. In der echten App öffnet sich hier die Bezahlseite.' };
   },
 
   async abmelden() {

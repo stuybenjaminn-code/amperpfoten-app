@@ -33,6 +33,18 @@ export type Karte = { hund?: string; gekauft: number; genutzt: number };
 
 export type Bild = { id: string; datum: string; art: 'foto' | 'tracker' | 'notiz'; text?: string; adresse?: string };
 
+/** Bezahlen mit Karte. Kommt vom Server, die Preise stehen nur dort. */
+export type Angebot = { id: string; name: string; betrag: number; hinweis?: string };
+export type KartenZahlung = { datum: string; name: string; betrag: number; eingetragen: boolean };
+export type Zahlen = {
+  /** false: Bezahlen mit Karte ist auf dem Server nicht eingerichtet. */
+  an: boolean;
+  angebote: Angebot[];
+  bezahlt: KartenZahlung[];
+  /** Eine 10er-Karte ist bezahlt, steht aber noch nicht im Kassenbuch. */
+  karteNeu: boolean;
+};
+
 export type KontoDaten = {
   name: string;
   mail: string;
@@ -47,6 +59,8 @@ export type KontoDaten = {
   offen: number;
   bilder: Bild[];
   fotoTage: number;
+  /** Fehlt bei älteren Server-Ständen und im Test-Zugang: dann gibt es kein Bezahlen in der App. */
+  zahlen?: Zahlen;
   /** Ist dieses Handy für Mitteilungen angemeldet? */
   mitteilungen?: boolean;
 };
@@ -109,6 +123,8 @@ export interface Api {
   anmelden(email: string, code: string): Promise<Anmeldung>;
   daten(): Promise<KontoDaten>;
   absagen(id: string): Promise<Antwort>;
+  /** was = Angebot.id oder 'offen'. Antwort mit dem Link zur Bezahlseite von Stripe. */
+  bezahlen(was: string): Promise<Antwort & { url?: string }>;
   mitteilungenAnmelden(geraet: string | null, an: boolean): Promise<Antwort>;
   zugangLoeschen(): Promise<Antwort>;
   abmelden(): Promise<Antwort>;

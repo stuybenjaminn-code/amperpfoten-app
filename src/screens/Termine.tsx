@@ -5,7 +5,7 @@ import { api } from '../api';
 import { euro, tagKurz } from '../datum';
 import { WHATSAPP } from '../einstellungen';
 import { farbe } from '../theme';
-import { Karte, KontoDaten, Termin } from '../typen';
+import { Angebot, Karte, KontoDaten, Termin } from '../typen';
 import { H2, Hinweis, Kasten, Knopf, Laden, Leise, Pille, Seite, TextLink } from '../ui';
 
 function ZustandPille({ t, kommend }: { t: Termin; kommend: boolean }) {
@@ -16,7 +16,7 @@ function ZustandPille({ t, kommend }: { t: Termin; kommend: boolean }) {
   return kommend ? <Pille text="Zahlung beim Termin" /> : <Pille text="Offen" art="offen" />;
 }
 
-function KartenKasten({ k, mehrere }: { k: Karte; mehrere: boolean }) {
+function KartenKasten({ k, mehrere, kaufen }: { k: Karte; mehrere: boolean; kaufen?: React.ReactNode }) {
   const rest = Math.max(0, k.gekauft - k.genutzt);
   const punkte = Math.max(10, Math.min(30, k.gekauft));
   return (
@@ -34,10 +34,11 @@ function KartenKasten({ k, mehrere }: { k: Karte; mehrere: boolean }) {
         </View>
       ) : null}
       <Text style={st.karteHinweis}>
-        {rest === 0 ? 'Die Karte ist aufgebraucht. Sag mir einfach Bescheid, wenn du eine neue möchtest.'
-          : rest <= 2 ? 'Die Karte ist bald aufgebraucht. Sag mir einfach Bescheid, wenn du eine neue möchtest.'
+        {rest === 0 ? (kaufen ? 'Die Karte ist aufgebraucht. Eine neue kannst du gleich hier kaufen.' : 'Die Karte ist aufgebraucht. Sag mir einfach Bescheid, wenn du eine neue möchtest.')
+          : rest <= 2 ? (kaufen ? 'Die Karte ist bald aufgebraucht. Eine neue kannst du gleich hier kaufen.' : 'Die Karte ist bald aufgebraucht. Sag mir einfach Bescheid, wenn du eine neue möchtest.')
             : 'Schon eingeplante Runden zählen als genutzt.'}
       </Text>
+      {rest <= 2 ? kaufen : null}
     </Kasten>
   );
 }
@@ -48,6 +49,7 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
   const [frage, setFrage] = useState<string | null>(null);
   const [sagtAb, setSagtAb] = useState(false);
   const [meldung, setMeldung] = useState<{ text: string; fehler: boolean } | null>(null);
+  const [zahlt, setZahlt] = useState<string | null>(null);
 
   if (!daten) return <Seite titel="Termine" neuLaden={neuLaden} laedt={laedt}><Laden /></Seite>;
 
@@ -59,6 +61,23 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
     setMeldung({ text: a.text || 'Das hat nicht geklappt.', fehler: !a.ok });
     await neuLaden();
   };
+
+  // Bezahlt wird auf der Seite von Stripe im Browser. Kommt die App wieder nach vorn, lädt sie den neuen Stand.
+  const bezahlen = async (was: string) => {
+    setZahlt(was);
+    setMeldung(null);
+    const a = await api.bezahlen(was);
+    if (a.ok && a.url) {
+      try { await Linking.openURL(a.url); } catch { setMeldung({ text: 'Die Bezahlseite lässt sich auf diesem Handy nicht öffnen.', fehler: true }); }
+    } else setMeldung({ text: a.text || 'Das hat nicht geklappt.', fehler: true });
+    setZahlt(null);
+  };
+  const zahlen = daten.zahlen?.an ? daten.zahlen : null;
+  const karteNeu = !!daten.zahlen?.karteNeu;
+  const angebot: Angebot | undefined = zahlen?.angebote.find((x) => x.id === 'karte10');
+  const kaufKnopf = angebot && !karteNeu
+    ? <Knopf text={`Neue Karte kaufen · ${euro(angebot.betrag)}`} icon="card-outline" onPress={() => bezahlen(angebot.id)} laedt={zahlt === angebot.id} aus={!!zahlt} />
+    : undefined;
 
   const vor = daten.name.trim().split(/\s+/)[0];
   const karten = daten.karten.filter((k) => k.gekauft > 0);
@@ -96,7 +115,14 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
   return (
     <Seite titel={`Hallo${vor ? ' ' + vor : ''}!`} neuLaden={neuLaden} laedt={laedt}>
       {meldung ? <Hinweis text={meldung.text} fehler={meldung.fehler} /> : null}
-      {karten.map((k, i) => <KartenKasten key={i} k={k} mehrere={karten.length > 1} />)}
+      {karten.map((k, i) => <KartenKasten key={i} k={k} mehrere={karten.length > 1} kaufen={kaufKnopf} />)}
+
+      {karteNeu ? (
+        <Kasten>
+          <H2>Neue 10er-Karte ist bezahlt</H2>
+          <Leise>Danke! Ich trage sie gleich ein, dann siehst du sie hier.</Leise>
+        </Kasten>
+      ) : null}
 
       <Kasten>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -109,7 +135,35 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
       {daten.offen > 0 ? (
         <Kasten>
           <H2>Noch offen: {euro(daten.offen)}</H2>
-          <Leise>Das kannst du einfach beim nächsten Termin bezahlen, bar oder mit Karte.</Leise>
+          {zahlen ? (
+            <>
+              <Leise>Das kannst du gleich hier mit Karte bezahlen oder wie bisher beim nächsten Termin.</Leise>
+              <Knopf text={`Jetzt bezahlen · ${euro(daten.offen)}`} icon="card-outline" onPress={() => bezahlen('offen')} laedt={zahlt === 'offen'} aus={!!zahlt} />
+            </>
+          ) : <Leise>Das kannst du einfach beim nächsten Termin bezahlen, bar oder mit Karte.</Leise>}
+        </Kasten>
+      ) : null}
+
+      {zahlen && angebot && !karteNeu && !karten.some((k) => k.gekauft - k.genutzt <= 2) ? (
+        <Kasten>
+          <H2>{angebot.name}</H2>
+          <Leise>{euro(angebot.betrag)}{angebot.hinweis ? ' · ' + angebot.hinweis : ''}. {karten.length ? 'Du kannst schon jetzt die nächste kaufen.' : 'Bezahlt wird sicher mit Karte, Apple Pay oder Google Pay.'}</Leise>
+          <Knopf text={`10er-Karte kaufen · ${euro(angebot.betrag)}`} art="rand" icon="card-outline" onPress={() => bezahlen(angebot.id)} laedt={zahlt === angebot.id} aus={!!zahlt} />
+        </Kasten>
+      ) : null}
+
+      {daten.zahlen?.bezahlt.length ? (
+        <Kasten>
+          <H2>Mit Karte bezahlt</H2>
+          {daten.zahlen.bezahlt.map((z, i) => (
+            <View key={i} style={[st.zeile, { flexDirection: 'row', justifyContent: 'space-between', gap: 10 }]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={st.wann}>{tagKurz(z.datum)}</Text>
+                <Text style={st.was}>{z.name}</Text>
+              </View>
+              <Text style={st.preis}>{euro(z.betrag)}</Text>
+            </View>
+          ))}
         </Kasten>
       ) : null}
 

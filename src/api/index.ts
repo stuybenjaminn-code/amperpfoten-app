@@ -42,6 +42,7 @@ export const api: Api = {
   anmelden: (...a) => quelle().anmelden(...a),
   daten: (...a) => quelle().daten(...a),
   absagen: (...a) => quelle().absagen(...a),
+  bezahlen: (...a) => quelle().bezahlen(...a),
   mitteilungenAnmelden: (...a) => quelle().mitteilungenAnmelden(...a),
   zugangLoeschen: (...a) => quelle().zugangLoeschen(...a),
   abmelden: (...a) => quelle().abmelden(...a),
