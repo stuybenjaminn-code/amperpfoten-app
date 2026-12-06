@@ -58,6 +58,7 @@ function anfang(): { konto: KontoDaten; runden: Runde[] } {
       fotoTage: 92,
       zahlen: {
         an: true,
+        termine: true,
         angebote: [{ id: 'karte10', name: '10er-Karte Gruppen-Gassi', betrag: 166.5, hinweis: '10 Gruppenrunden, 10 % günstiger als einzeln' }],
         bezahlt: [],
         karteNeu: false,

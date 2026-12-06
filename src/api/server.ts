@@ -96,9 +96,9 @@ export const server: Api = {
     return j;
   },
   absagen: (id) => antwort('/app.php?aktion=absagen', { id }),
-  async bezahlen(was) {
+  async bezahlen(was, termin) {
     try {
-      const j = await holen<{ ok?: boolean; text?: string; url?: string }>('/app.php?aktion=bezahlen', { was });
+      const j = await holen<{ ok?: boolean; text?: string; url?: string }>('/app.php?aktion=bezahlen', termin ? { was, termin } : { was });
       // Nur eine Adresse von Stripe wird geöffnet.
       const url = typeof j.url === 'string' && /^https:\/\/[a-z0-9.-]+\.stripe\.com\//.test(j.url) ? j.url : undefined;
       return { ok: !!j.ok && !!url, text: j.text ?? (url ? '' : 'Die Bezahlseite lässt sich gerade nicht öffnen.'), url };

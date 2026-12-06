@@ -63,10 +63,10 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
   };
 
   // Bezahlt wird auf der Seite von Stripe im Browser. Kommt die App wieder nach vorn, lädt sie den neuen Stand.
-  const bezahlen = async (was: string) => {
-    setZahlt(was);
+  const bezahlen = async (was: string, termin?: string) => {
+    setZahlt(termin ? 'termin:' + termin : was);
     setMeldung(null);
-    const a = await api.bezahlen(was);
+    const a = await api.bezahlen(was, termin);
     if (a.ok && a.url) {
       try { await Linking.openURL(a.url); } catch { setMeldung({ text: 'Die Bezahlseite lässt sich auf diesem Handy nicht öffnen.', fehler: true }); }
     } else setMeldung({ text: a.text || 'Das hat nicht geklappt.', fehler: true });
@@ -109,6 +109,9 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
           <Text style={st.kleinLink} accessibilityRole="link" onPress={() => Linking.openURL(WHATSAPP)}>WhatsApp</Text>.
         </Text>
       ) : null}
+      {zahlen?.termine && t.zustand === 'offen' && t.betrag > 0 && (kommend || t.sicher) ? (
+        <Knopf text={`Jetzt bezahlen · ${euro(t.betrag)}`} klein icon="card-outline" onPress={() => bezahlen('termin', t.id)} laedt={zahlt === 'termin:' + t.id} aus={!!zahlt} />
+      ) : null}
     </View>
   );
 
@@ -137,8 +140,8 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
           <H2>Noch offen: {euro(daten.offen)}</H2>
           {zahlen ? (
             <>
-              <Leise>Das kannst du gleich hier mit Karte bezahlen oder wie bisher beim nächsten Termin.</Leise>
-              <Knopf text={`Jetzt bezahlen · ${euro(daten.offen)}`} icon="card-outline" onPress={() => bezahlen('offen')} laedt={zahlt === 'offen'} aus={!!zahlt} />
+              <Leise>Das kannst du gleich hier mit Karte bezahlen oder wie bisher beim nächsten Termin. Alles auf einmal oder unten im Verlauf jeden Termin einzeln.</Leise>
+              <Knopf text={`Alles bezahlen · ${euro(daten.offen)}`} icon="card-outline" onPress={() => bezahlen('offen')} laedt={zahlt === 'offen'} aus={!!zahlt} />
             </>
           ) : <Leise>Das kannst du einfach beim nächsten Termin bezahlen, bar oder mit Karte.</Leise>}
         </Kasten>

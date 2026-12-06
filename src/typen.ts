@@ -27,6 +27,8 @@ export type Termin = {
   /** web = online gebucht (absagbar), kb = aus dem Kassenbuch (per WhatsApp ausgemacht) */
   quelle: 'web' | 'kb';
   absagbar: boolean;
+  /** false: online gebucht und vom Kassenbuch noch nicht bestätigt (Betrag kann sich noch ändern). */
+  sicher?: boolean;
 };
 
 export type Karte = { hund?: string; gekauft: number; genutzt: number };
@@ -39,6 +41,8 @@ export type KartenZahlung = { datum: string; name: string; betrag: number; einge
 export type Zahlen = {
   /** false: Bezahlen mit Karte ist auf dem Server nicht eingerichtet. */
   an: boolean;
+  /** Einzelne Termine lassen sich bezahlen (vorab oder nachträglich). */
+  termine?: boolean;
   angebote: Angebot[];
   bezahlt: KartenZahlung[];
   /** Eine 10er-Karte ist bezahlt, steht aber noch nicht im Kassenbuch. */
@@ -124,7 +128,8 @@ export interface Api {
   daten(): Promise<KontoDaten>;
   absagen(id: string): Promise<Antwort>;
   /** was = Angebot.id oder 'offen'. Antwort mit dem Link zur Bezahlseite von Stripe. */
-  bezahlen(was: string): Promise<Antwort & { url?: string }>;
+  /** was = 'offen' (alles auf einmal), 'termin' (ein Termin, dann mit dessen id) oder ein Angebot wie 'karte10' */
+  bezahlen(was: string, termin?: string): Promise<Antwort & { url?: string }>;
   mitteilungenAnmelden(geraet: string | null, an: boolean): Promise<Antwort>;
   zugangLoeschen(): Promise<Antwort>;
   abmelden(): Promise<Antwort>;
