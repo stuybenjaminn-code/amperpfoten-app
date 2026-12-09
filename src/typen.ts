@@ -11,7 +11,8 @@ export const LEISTUNGEN: { id: Leistung; name: string; dauer: string; preis: str
 
 export type FreieZeit = { zeit: string; plaetze: number };
 export type FreierTag = { datum: string; zeiten: FreieZeit[] };
-export type FreieZeiten = { tage: FreierTag[]; mehr: boolean; naechster?: string };
+/** karte: Bezahlen mit Karte ist auf dem Server eingerichtet (dann gibt es „Gleich mit Karte zahlen“ beim Buchen). */
+export type FreieZeiten = { tage: FreierTag[]; mehr: boolean; naechster?: string; karte?: boolean };
 
 export type Zustand = 'offen' | 'bezahlt' | 'karte' | 'frei' | 'abgesagt';
 
@@ -67,6 +68,12 @@ export type KontoDaten = {
   zahlen?: Zahlen;
   /** Ist dieses Handy für Mitteilungen angemeldet? */
   mitteilungen?: boolean;
+  /** Ist ein Passwort festgelegt? Fehlt bei älteren Server-Ständen. */
+  passwort?: boolean;
+  /** Per Code angemeldet (kurz her): Ein neues Passwort geht ohne das alte. */
+  pwOhneAlt?: boolean;
+  /** Mindestlänge für ein Passwort */
+  pwMin?: number;
 };
 
 export type Buchung = {
@@ -79,6 +86,8 @@ export type Buchung = {
   email: string;
   adresse: string;
   karte: boolean;
+  /** Gleich nach dem Buchen mit Karte zahlen (Bezahlseite von Stripe). Nicht bei 10er-Karte und Kennenlernrunde. */
+  gleichZahlen?: boolean;
   nachricht: string;
   /** Zeitpunkt, an dem das Formular geöffnet wurde (Schutz gegen Automaten, wie auf der Webseite). */
   geoeffnet: number;
@@ -87,7 +96,7 @@ export type Buchung = {
 export type Antwort = { ok: boolean; text: string };
 
 export type Rolle = 'kunde' | 'inhaber';
-export type Anmeldung = Antwort & { schluessel?: string; rolle?: Rolle };
+export type Anmeldung = Antwort & { schluessel?: string; rolle?: Rolle; passwort?: boolean };
 
 // Bennys Bereich
 export type RundenStand = 'geplant' | 'unterwegs' | 'beendet';
@@ -122,9 +131,13 @@ export type MeinTag = {
 
 export interface Api {
   freieZeiten(leistung: Leistung, von?: string): Promise<FreieZeiten>;
-  buchen(b: Buchung): Promise<Antwort>;
+  /** url: Bezahlseite von Stripe, wenn gleich mit Karte gezahlt werden soll. Der Termin ist dann schon gebucht. */
+  buchen(b: Buchung): Promise<Antwort & { url?: string }>;
   codeAnfordern(email: string): Promise<Antwort>;
   anmelden(email: string, code: string): Promise<Anmeldung>;
+  pwAnmelden(email: string, passwort: string): Promise<Anmeldung>;
+  /** Passwort festlegen oder ändern. alt nur, wenn schon eins da ist und die Anmeldung per Code länger her ist. */
+  passwortSetzen(neu: string, alt?: string): Promise<Antwort>;
   daten(): Promise<KontoDaten>;
   absagen(id: string): Promise<Antwort>;
   /** was = Angebot.id oder 'offen'. Antwort mit dem Link zur Bezahlseite von Stripe. */

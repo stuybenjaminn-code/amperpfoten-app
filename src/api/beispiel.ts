@@ -12,6 +12,7 @@ const EINZEL = ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '
 const PREIS: Record<Leistung, number> = { gruppe: 18.5, einzel30: 15, einzel60: 30, kennenlernen: 0 };
 
 export const BEISPIEL_CODE = '123456';
+export const BEISPIEL_PASSWORT = 'gassi2026';
 
 /** Die letzten 30 Tage, wie das Kassenbuch sie überträgt. Erfundene Zahlen. */
 function beispielMonat(): Monat {
@@ -45,6 +46,7 @@ function anfang(): { konto: KontoDaten; runden: Runde[] } {
       adresse: 'Musterweg 1, 82140 Olching',
       hund: 'Balu',
       heute: h,
+      passwort: true, pwOhneAlt: false, pwMin: 8,
       absageStd: 24,
       karten: [{ hund: 'Balu', gekauft: 10, genutzt: 6 }],
       kommend: [termin('t1', 0, '13:00', 'karte'), termin('t2', 2, '09:00', 'karte'), termin('t3', 6, '13:00', 'offen', 'kb')],
@@ -115,7 +117,7 @@ export function beispielZeiten(leistung: Leistung, von?: string): FreieZeiten {
       .filter((z) => z.plaetze > 0);
     tage.push({ datum, zeiten });
   }
-  return { tage, mehr: plusTage(start, 14) <= plusTage(heuteIso(), 60), naechster: plusTage(start, 14) };
+  return { tage, mehr: plusTage(start, 14) <= plusTage(heuteIso(), 60), naechster: plusTage(start, 14), karte: true };
 }
 
 export const beispiel: Api = {
@@ -138,7 +140,7 @@ export const beispiel: Api = {
       betrag: mitKarte ? 0 : PREIS[b.leistung], quelle: 'web', absagbar: true,
     });
     stand.konto.kommend.sort((x, y) => (x.datum + x.zeit).localeCompare(y.datum + y.zeit));
-    return { ok: true, text: 'Gebucht! Die Bestätigung kommt per E-Mail. (Vorschau: Es wurde nichts verschickt.)' };
+    return { ok: true, text: 'Gebucht! Die Bestätigung kommt per E-Mail. (Vorschau: Es wurde nichts verschickt.)' + (b.gleichZahlen && !mitKarte ? ' In der echten App öffnet sich jetzt die Bezahlseite.' : '') };
   },
 
   async codeAnfordern(email) {
@@ -149,7 +151,22 @@ export const beispiel: Api = {
   async anmelden(_email, code): Promise<Anmeldung> {
     await warte();
     if (code.trim() !== BEISPIEL_CODE) return { ok: false, text: 'Der Code stimmt nicht. Bitte prüf ihn noch einmal.' };
-    return { ok: true, text: '', schluessel: 'beispiel-kunde', rolle: 'kunde' };
+    stand.konto.pwOhneAlt = true;   // wie auf dem Server: nach dem Code geht ein neues Passwort ohne das alte
+    return { ok: true, text: '', schluessel: 'beispiel-kunde', rolle: 'kunde', passwort: stand.konto.passwort };
+  },
+
+  async pwAnmelden(_email, passwort): Promise<Anmeldung> {
+    await warte();
+    if (passwort !== BEISPIEL_PASSWORT) return { ok: false, text: `E-Mail-Adresse oder Passwort stimmt nicht. (Vorschau: Das Passwort lautet ${BEISPIEL_PASSWORT}.)` };
+    return { ok: true, text: '', schluessel: 'beispiel-kunde', rolle: 'kunde', passwort: true };
+  },
+
+  async passwortSetzen(neu) {
+    await warte();
+    if (neu.length < 8) return { ok: false, text: 'Das Passwort braucht mindestens 8 Zeichen.' };
+    stand.konto.passwort = true;
+    stand.konto.pwOhneAlt = false;
+    return { ok: true, text: 'Dein Passwort ist gespeichert. (Vorschau: Es wurde nichts gespeichert.)' };
   },
 
   async daten() {

@@ -7,6 +7,8 @@ import { api, istBeispiel } from '../api';
 import { MAIL, MODUS, SERVER, TELEFON, TELEFON_ANZEIGE, WHATSAPP } from '../einstellungen';
 import { erlaubnisHolen, geraeteAdresse } from '../mitteilungen';
 import { useSitzung } from '../sitzung';
+import { KontoDaten } from '../typen';
+import { PasswortKasten } from './Passwort';
 import { farbe } from '../theme';
 import { H2, Hinweis, Kasten, Leise, Seite, TextLink } from '../ui';
 
@@ -23,8 +25,13 @@ function Zeile({ icon, text, unter, onPress }: { icon: keyof typeof Ionicons.gly
   );
 }
 
-export function Mehr({ mail, inhaber, mitteilungen }: { mail?: string; inhaber?: boolean; mitteilungen?: boolean }) {
+export function Mehr({ mail, inhaber, mitteilungen, daten, neuLaden }: {
+  mail?: string; inhaber?: boolean; mitteilungen?: boolean; daten?: KontoDaten | null; neuLaden?: () => Promise<void>;
+}) {
   const { abmelden, melde } = useSitzung();
+  const [pwOffen, setPwOffen] = useState(false);
+  // Passwort gibt es erst mit dem neuen Server-Stand (daten.passwort ist dann true oder false). Im Test-Zugang lehnt der Server das Ändern ab.
+  const pwGeht = !!daten && typeof daten.passwort === 'boolean';
   const [an, setAn] = useState(!!mitteilungen);
   const [hinweis, setHinweis] = useState<string | null>(null);
   const [sicher, setSicher] = useState(false);
@@ -82,11 +89,21 @@ export function Mehr({ mail, inhaber, mitteilungen }: { mail?: string; inhaber?:
         <Zeile icon="shield-checkmark-outline" text="Datenschutz" onPress={() => Linking.openURL(SERVER + '/#datenschutz')} />
       </Kasten>
 
+      {pwGeht && pwOffen && daten ? (
+        <PasswortKasten
+          titel={daten.passwort ? 'Passwort ändern' : 'Passwort festlegen'}
+          mitAlt={!!daten.passwort && !daten.pwOhneAlt} min={daten.pwMin}
+          fertig={(t) => { setPwOffen(false); melde(t); neuLaden?.(); }}
+          spaeter={() => setPwOffen(false)} spaeterText="Abbrechen"
+        />
+      ) : null}
+
       <Kasten>
         <H2>Zugang</H2>
         {mail ? <Leise>Angemeldet als {mail}</Leise> : null}
         {inhaber && hinweis ? <Hinweis text={hinweis} fehler /> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
+          {pwGeht && !pwOffen && daten ? <TextLink text={daten.passwort ? 'Passwort ändern' : 'Passwort festlegen'} onPress={() => setPwOffen(true)} /> : null}
           <TextLink text="Abmelden" onPress={async () => { await api.abmelden().catch(() => null); await abmelden(); }} />
           {!inhaber ? <TextLink rot text={sicher ? 'Wirklich löschen? Noch einmal tippen' : 'Zugang löschen'} onPress={loeschen} /> : null}
         </View>

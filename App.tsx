@@ -6,16 +6,17 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import { api, istBeispiel, NichtAngemeldet } from './src/api';
 import { INHABER_ANSICHT } from './src/einstellungen';
-import { Anmelden } from './src/screens/Anmelden';
+import { Anmelden, perCode } from './src/screens/Anmelden';
 import { Buchen } from './src/screens/Buchen';
 import { Heute } from './src/screens/Heute';
 import { Mehr } from './src/screens/Mehr';
+import { PasswortKasten } from './src/screens/Passwort';
 import { Runden } from './src/screens/Runden';
 import { Termine } from './src/screens/Termine';
 import { SitzungAnbieter, useSitzung } from './src/sitzung';
 import { farbe } from './src/theme';
 import { KontoDaten } from './src/typen';
-import { Hinweis, Laden } from './src/ui';
+import { Hinweis, Laden, Seite } from './src/ui';
 
 type Reiter = { id: string; name: string; icon: keyof typeof Ionicons.glyphMap; iconAn: keyof typeof Ionicons.glyphMap };
 
@@ -54,6 +55,7 @@ function Inhalt() {
   const [gastBucht, setGastBucht] = useState(false);
   const [daten, setDaten] = useState<KontoDaten | null>(null);
   const [laedt, setLaedt] = useState(false);
+  const [pwSpaeter, setPwSpaeter] = useState(false);
 
   // Bennys Bereich mit Beispieldaten gibt es nur in der Vorschau. Echt nur, wenn der Server die Rolle vergibt.
   const rolle = sitzung?.rolle === 'inhaber' && !INHABER_ANSICHT && sitzung.schluessel.startsWith('beispiel-') ? null : sitzung?.rolle ?? null;
@@ -73,8 +75,10 @@ function Inhalt() {
   useEffect(() => {
     setDaten(null);
     setGastBucht(false);
+    setPwSpaeter(false);
     setAktiv(rolle === 'inhaber' ? 'heute' : 'termine');
-    if (rolle === 'kunde') lade();
+    // Auch für Benny: Daraus liest die App, ob schon ein Passwort festgelegt ist.
+    if (rolle) lade();
   }, [rolle, lade]);
 
   // Kommt die App wieder nach vorn (zum Beispiel nach dem Bezahlen im Browser), holt sie den neuen Stand.
@@ -98,8 +102,28 @@ function Inhalt() {
     return () => zu.remove();
   }, [rolle, aktiv, reiter, gastBucht]);
 
+  // Nach der Anmeldung per Code (oder solange keins da ist) einmal nach einem Passwort fragen.
+  // passwort fehlt nur bei einem älteren Server-Stand: dann nicht fragen.
+  const pwFragen = !!rolle && !!daten && typeof daten.passwort === 'boolean' && !pwSpaeter && (!daten.passwort || perCode.an);
+  const pwFertig = (text: string) => { perCode.an = false; setPwSpaeter(true); melde(text); lade(); };
+  const wechsle = (id: string) => { if (pwFragen) { perCode.an = false; setPwSpaeter(true); } setAktiv(id); };
+
   let seite: React.ReactNode;
   if (!bereit) seite = <Laden />;
+  else if (rolle && pwFragen && daten) seite = (
+    <Seite titel={daten.passwort ? 'Neues Passwort' : 'Fast geschafft'}>
+      <PasswortKasten
+        titel={daten.passwort ? 'Neues Passwort festlegen' : 'Leg dein Passwort fest'}
+        text={daten.passwort
+          ? 'Du hast dich mit einem Code angemeldet. Wenn du dein Passwort vergessen hast, leg hier ein neues fest.'
+          : 'Dann meldest du dich künftig mit E-Mail und Passwort an, hier in der App und im Kundenbereich auf amperpfoten.de. Ein Code aus dem Postfach ist dann nicht mehr nötig.'}
+        mitAlt={!!daten.passwort && !daten.pwOhneAlt} min={daten.pwMin}
+        fertig={pwFertig}
+        spaeter={() => { perCode.an = false; setPwSpaeter(true); }}
+        spaeterText={daten.passwort ? 'Nicht nötig, ich kenne mein Passwort' : 'Später'}
+      />
+    </Seite>
+  );
   else if (!rolle) seite = gastBucht
     ? <Buchen daten={null} gebucht={() => {}} zurueck={() => setGastBucht(false)} />
     : <Anmelden zumBuchen={() => setGastBucht(true)} />;
@@ -107,7 +131,7 @@ function Inhalt() {
   else if (aktiv === 'termine') seite = <Termine daten={daten} laedt={laedt} neuLaden={lade} zumBuchen={() => setAktiv('buchen')} />;
   else if (aktiv === 'buchen') seite = <Buchen key={daten ? 'mit' : 'ohne'} daten={daten} gebucht={lade} />;
   else if (aktiv === 'runden') seite = <Runden daten={daten} laedt={laedt} neuLaden={lade} />;
-  else seite = <Mehr key={daten?.mitteilungen ? 'an' : 'aus'} mail={rolle === 'kunde' ? daten?.mail : undefined} inhaber={rolle === 'inhaber'} mitteilungen={daten?.mitteilungen} />;
+  else seite = <Mehr key={daten?.mitteilungen ? 'an' : 'aus'} mail={rolle === 'kunde' ? daten?.mail : undefined} inhaber={rolle === 'inhaber'} mitteilungen={daten?.mitteilungen} daten={daten} neuLaden={lade} />;
 
   return (
     <View style={st.aussen}>
@@ -120,7 +144,7 @@ function Inhalt() {
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {seite}
         </KeyboardAvoidingView>
-        {bereit && rolle ? <Leiste reiter={reiter} aktiv={aktiv} wechsle={setAktiv} /> : null}
+        {bereit && rolle ? <Leiste reiter={reiter} aktiv={aktiv} wechsle={wechsle} /> : null}
       </View>
     </View>
   );

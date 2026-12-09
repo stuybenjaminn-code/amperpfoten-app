@@ -1,7 +1,7 @@
 // Verbindung zum Server von amperpfoten.de.
 //
 // termin.php: freie Zeiten und Buchung, so wie die Webseite es benutzt.
-// app.php: Anmeldung per Code, Kundendaten, Absagen, Fotos, Handy für Mitteilungen,
+// app.php: Anmeldung per Passwort oder Code, Passwort festlegen, Kundendaten, Absagen, Fotos, Handy für Mitteilungen,
 // dazu Bennys Bereich „Mein Tag“ (runden, runde, foto). Die genaue Beschreibung liegt beim Projekt der Webseite.
 
 import { SERVER } from '../einstellungen';
@@ -64,17 +64,32 @@ export const server: Api = {
       `/termin.php?aktion=frei&leistung=${encodeURIComponent(leistung)}${von ? '&von=' + encodeURIComponent(von) : ''}&tage=14`,
     );
     if (!j.ok || !j.tage) throw new Error(j.text ?? 'Die freien Zeiten können gerade nicht geladen werden.');
-    return { tage: j.tage, mehr: !!j.mehr, naechster: j.naechster || undefined };
+    return { tage: j.tage, mehr: !!j.mehr, naechster: j.naechster || undefined, karte: !!(j as { karte?: boolean }).karte };
   },
 
-  buchen(b: Buchung) {
+  async buchen(b: Buchung) {
     // Dieselben Felder wie das Formular auf der Webseite.
-    return antwort('/termin.php?aktion=buchen', {
-      aktion: 'buchen', leistung: b.leistung, datum: b.datum, uhrzeit: b.uhrzeit,
-      name: b.name, hund: b.hund, telefon: b.telefon, email: b.email, adresse: b.adresse,
-      ...(b.karte ? { karte: 'on' } : {}),
-      nachricht: b.nachricht, website: '', t: String(b.geoeffnet), einwilligung: 'on',
-    });
+    let j: { ok?: boolean; text?: string; zahl?: { id?: string; k?: string } };
+    try {
+      j = await holen('/termin.php?aktion=buchen', {
+        aktion: 'buchen', leistung: b.leistung, datum: b.datum, uhrzeit: b.uhrzeit,
+        name: b.name, hund: b.hund, telefon: b.telefon, email: b.email, adresse: b.adresse,
+        ...(b.karte ? { karte: 'on' } : {}),
+        ...(b.gleichZahlen && !b.karte ? { zahlart: 'karte' } : {}),
+        nachricht: b.nachricht, website: '', t: String(b.geoeffnet), einwilligung: 'on',
+      });
+    } catch (e) {
+      return { ok: false, text: e instanceof Error && e.message ? e.message : KEINE_VERBINDUNG };
+    }
+    let text = j.text ?? (j.ok ? '' : 'Das hat nicht geklappt.');
+    if (!j.ok || !j.zahl?.id || !j.zahl.k) return { ok: !!j.ok, text };
+    // Der Termin ist gebucht. Jetzt die Bezahlseite holen. Klappt das nicht, bleibt der Termin bestehen.
+    try {
+      const z = await holen<{ ok?: boolean; url?: string }>('/zahlen.php?aktion=buchung', { id: j.zahl.id, k: j.zahl.k });
+      if (z.ok && typeof z.url === 'string' && /^https:\/\/[a-z0-9.-]+\.stripe\.com\//.test(z.url)) return { ok: true, text, url: z.url };
+    } catch { /* unten steht, wie es weitergeht */ }
+    text += ' Die Bezahlseite ließ sich gerade nicht öffnen. Du kannst bar beim Termin zahlen oder später hier in der App unter „Termine“ mit Karte.';
+    return { ok: true, text };
   },
 
   // --- app.php ---
@@ -84,11 +99,21 @@ export const server: Api = {
   async anmelden(email, code): Promise<Anmeldung> {
     try {
       const j = await holen<Partial<Anmeldung>>('/app.php?aktion=anmelden', { email, code });
-      return { ok: !!j.ok, text: j.text ?? '', schluessel: j.schluessel, rolle: j.rolle };
+      return { ok: !!j.ok, text: j.text ?? '', schluessel: j.schluessel, rolle: j.rolle, passwort: j.passwort };
     } catch (e) {
       return { ok: false, text: e instanceof Error && e.message ? e.message : KEINE_VERBINDUNG };
     }
   },
+
+  async pwAnmelden(email, passwort): Promise<Anmeldung> {
+    try {
+      const j = await holen<Partial<Anmeldung>>('/app.php?aktion=anmelden', { email, passwort });
+      return { ok: !!j.ok, text: j.text ?? '', schluessel: j.schluessel, rolle: j.rolle, passwort: j.passwort };
+    } catch (e) {
+      return { ok: false, text: e instanceof Error && e.message ? e.message : KEINE_VERBINDUNG };
+    }
+  },
+  passwortSetzen: (neu, alt) => antwort('/app.php?aktion=passwort', alt !== undefined ? { passwort: neu, alt } : { passwort: neu }),
 
   async daten() {
     const j = await holen<KontoDaten & { ok?: boolean; text?: string }>('/app.php?aktion=daten');

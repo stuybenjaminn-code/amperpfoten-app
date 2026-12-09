@@ -26,6 +26,8 @@ export function Buchen({ daten, gebucht, zurueck }: {
   const [email, setEmail] = useState(daten?.mail ?? '');
   const [adresse, setAdresse] = useState(daten?.adresse ?? '');
   const [karte, setKarte] = useState(false);
+  const [kartenzahlung, setKartenzahlung] = useState(false);   // Der Server bietet Bezahlen mit Karte an
+  const [gleichZahlen, setGleichZahlen] = useState(true);
   const [nachricht, setNachricht] = useState('');
   const [ok, setOk] = useState(false);
   const [schickt, setSchickt] = useState(false);
@@ -41,6 +43,7 @@ export function Buchen({ daten, gebucht, zurueck }: {
       const j = await api.freieZeiten(l, von);
       if (nr !== anfrage.current) return;
       setTage(j.tage);
+      setKartenzahlung(!!j.karte);
       setNaechster(j.mehr ? j.naechster : undefined);
       setStarts((alt) => (von ? (alt.includes(von) ? alt.slice(0, alt.indexOf(von) + 1) : [...alt, von]) : ['']));
       setTag(j.tage.find((t) => t.zeiten.length)?.datum ?? j.tage[0]?.datum ?? null);
@@ -59,8 +62,13 @@ export function Buchen({ daten, gebucht, zurueck }: {
   const karteMoeglich = leistung === 'gruppe' && restKarte > 0;
   const zeiten = tage?.find((t) => t.datum === tag)?.zeiten ?? [];
   const gewaehlt = !!(tag && zeit);
+  const ueberKarte = karte && karteMoeglich;
+  const zahlWahl = kartenzahlung && leistung !== 'kennenlernen' && !ueberKarte;
+  const zahltGleich = zahlWahl && gleichZahlen;
   const kosten = leistung === 'kennenlernen' ? 'Kostenlos'
-    : karte && karteMoeglich ? 'Über deine 10er-Karte' : `Gesamtpreis ${l.preis}, zahlbar bar oder mit Karte`;
+    : ueberKarte ? 'Über deine 10er-Karte'
+      : zahltGleich ? `Gesamtpreis ${l.preis}, du zahlst gleich mit Karte`
+        : `Gesamtpreis ${l.preis}, zahlbar beim Termin (bar oder Karte)${kartenzahlung ? ' oder später in der App' : ''}`;
 
   const senden = async () => {
     if (!tag || !zeit) { setMeldung({ text: 'Bitte wähle einen Tag und eine Uhrzeit.', fehler: true }); return; }
@@ -72,10 +80,16 @@ export function Buchen({ daten, gebucht, zurueck }: {
     setSchickt(true);
     const a = await api.buchen({
       leistung, datum: tag, uhrzeit: zeit, name: name.trim(), hund: hund.trim(), telefon: telefon.trim(), email: email.trim(),
-      adresse: adresse.trim(), karte: karte && karteMoeglich, nachricht: nachricht.trim(), geoeffnet: geoeffnet.current,
+      adresse: adresse.trim(), karte: ueberKarte, gleichZahlen: zahltGleich, nachricht: nachricht.trim(), geoeffnet: geoeffnet.current,
     });
     setSchickt(false);
-    setMeldung({ text: a.text || (a.ok ? 'Gebucht!' : 'Die Buchung hat nicht geklappt.'), fehler: !a.ok });
+    let text = a.text || (a.ok ? 'Gebucht!' : 'Die Buchung hat nicht geklappt.');
+    if (a.ok && a.url) {
+      // Der Termin ist gebucht. Bezahlt wird auf der Seite von Stripe im Browser.
+      try { await Linking.openURL(a.url); text += ' Die Bezahlseite ist jetzt offen.'; }
+      catch { text += ' Die Bezahlseite lässt sich auf diesem Handy nicht öffnen. Du kannst unter „Termine“ mit Karte zahlen oder bar beim Termin.'; }
+    }
+    setMeldung({ text, fehler: !a.ok });
     if (a.ok) {
       setNachricht(''); setKarte(false); geoeffnet.current = Date.now();
       await gebucht();
@@ -180,6 +194,24 @@ export function Buchen({ daten, gebucht, zurueck }: {
                 Über meine 10er-Karte abrechnen (noch {restKarte} {restKarte === 1 ? 'Runde' : 'Runden'} übrig).
               </Haken>
             ) : null}
+            {zahlWahl ? (
+              <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+                <Text style={st.zahlTitel}>Wie möchtest du bezahlen?</Text>
+                {([[true, 'Gleich mit Karte zahlen', 'Sicher über Stripe, auch mit Apple Pay und Google Pay.'],
+                  [false, 'Beim Termin oder später', 'Bar oder mit Karte beim Termin, oder später hier in der App.']] as const).map(([wert, titel, unter]) => {
+                  const an = gleichZahlen === wert;
+                  return (
+                    <Pressable key={titel} onPress={() => setGleichZahlen(wert)} accessibilityRole="radio" accessibilityState={{ selected: an }} style={[st.wahl, an && st.wahlAn]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={st.zahlName}>{titel}</Text>
+                        <Text style={st.zahlUnter}>{unter}</Text>
+                      </View>
+                      <Ionicons name={an ? 'radio-button-on' : 'radio-button-off'} size={22} color={an ? farbe.gruen : '#9BA89F'} />
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
             <Feld titel="Nachricht" zusatz="(optional, z. B. Besonderheiten deines Hundes)" value={nachricht} onChangeText={setNachricht} multiline />
             <Haken an={ok} onPress={() => setOk(!ok)}>
               Ich bin einverstanden, dass meine Angaben für die Buchung gespeichert und per E-Mail verschickt werden. Mehr dazu in der{' '}
@@ -193,7 +225,7 @@ export function Buchen({ daten, gebucht, zurueck }: {
         )}
         {meldung ? <Hinweis text={meldung.text} fehler={meldung.fehler} /> : null}
         {gewaehlt ? (
-          <Knopf text={leistung === 'kennenlernen' ? 'Kostenlos buchen' : 'Zahlungspflichtig buchen'} onPress={senden} laedt={schickt} />
+          <Knopf text={leistung === 'kennenlernen' ? 'Kostenlos buchen' : zahltGleich ? 'Buchen und mit Karte zahlen' : 'Zahlungspflichtig buchen'} icon={zahltGleich ? 'card-outline' : undefined} onPress={senden} laedt={schickt} />
         ) : null}
       </Kasten>
     </Seite>
@@ -228,6 +260,9 @@ const st = StyleSheet.create({
   zeitText: { fontSize: 16, fontWeight: '700', color: farbe.text },
   zeitPlatz: { fontSize: 12, color: '#9A4A12' },
   auswahl: { fontSize: 15, fontWeight: '700', color: farbe.gruen },
+  zahlTitel: { fontSize: 14, fontWeight: '700', color: farbe.text },
+  zahlName: { fontSize: 16, fontWeight: '700', color: farbe.text },
+  zahlUnter: { fontSize: 13, lineHeight: 18, color: farbe.leise },
   link: { color: farbe.gruen, textDecorationLine: 'underline', fontWeight: '600' },
   summe: { borderRadius: radius.klein, backgroundColor: '#F4EFE4', padding: 12, gap: 4 },
   summeTitel: { fontSize: 15, fontWeight: '700', color: farbe.text },
