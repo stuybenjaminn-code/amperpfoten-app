@@ -30,7 +30,21 @@ export type Termin = {
   absagbar: boolean;
   /** false: online gebucht und vom Kassenbuch noch nicht bestätigt (Betrag kann sich noch ändern). */
   sicher?: boolean;
+  // Seit 1.2.0, nur bei Online-Buchungen (quelle 'web'):
+  /** Leistung als Kennung, für die freien Zeiten beim Verschieben */
+  art?: Leistung;
+  /** Wo der Hund abgeholt wird */
+  adresse?: string;
+  /** Die Abholadresse lässt sich noch ändern (bis 2 Stunden vorher). */
+  adresseAenderbar?: boolean;
+  /** Verschieben lässt sich noch anfragen (bis 24 Stunden vorher). */
+  verschiebbar?: boolean;
+  /** Offene Änderungsanfrage, über die Benny noch nicht entschieden hat */
+  wunsch?: { datum: string; zeit: string; adresse: string; neueZeit: boolean; neueAdresse: boolean } | null;
 };
+
+/** Eine gespeicherte Abholadresse. nah: direkt buchbar (sonst wird es eine Anfrage). */
+export type Adresse = { id: string; name: string; adresse: string; nah: boolean };
 
 export type Karte = { hund?: string; gekauft: number; genutzt: number };
 
@@ -74,7 +88,25 @@ export type KontoDaten = {
   pwOhneAlt?: boolean;
   /** Mindestlänge für ein Passwort */
   pwMin?: number;
+  /** Gespeicherte Abholadressen (seit 1.2.0, fehlt bei älteren Server-Ständen) */
+  adressen?: Adresse[];
+  /** So viele Stunden vorher geht Verschieben noch */
+  verschiebenStd?: number;
+  adressenMax?: number;
+  // Seit 1.3.0 (fehlt bei älteren Server-Ständen):
+  kontakt?: Kontakt;
+  zahlarten?: Zahlarten;
+  /** Der Steckbrief lässt sich ausfüllen. */
+  steckbrief?: boolean;
+  profil?: Record<string, string> | null;
 };
+
+/** Eine bei Stripe hinterlegte Karte. Hier steht nur, was man zum Wiedererkennen braucht. */
+export type HinterlegteKarte = { id: string; name: string; endung: string; ablauf: string; abgelaufen: boolean; standard: boolean };
+/** an: Hinterlegen ist auf dem Server eingerichtet. */
+export type Zahlarten = { an: boolean; karten: HinterlegteKarte[] };
+/** mailNeu: Diese neue Adresse wartet noch auf den Code. */
+export type Kontakt = { name: string; telefon: string; hund?: string; mailNeu?: string };
 
 export type Buchung = {
   leistung: Leistung;
@@ -115,6 +147,8 @@ export type RundenHund = {
   fotoGeht?: boolean;
   /** Der Halter hat die App und bekommt Mitteilungen. */
   app?: boolean;
+  /** Nummer der Online-Buchung. Nur dann kann Benny den Termin hier absagen (seit 1.3.0). */
+  buchung?: string;
 };
 export type Runde = { id: string; datum: string; zeit: string; leistung: string; stand: RundenStand; hunde: RundenHund[] };
 
@@ -140,9 +174,31 @@ export interface Api {
   passwortSetzen(neu: string, alt?: string): Promise<Antwort>;
   daten(): Promise<KontoDaten>;
   absagen(id: string): Promise<Antwort>;
+  /** Abholadresse anlegen (ohne id), ändern oder mit weg löschen. Antwort mit der neuen Liste. */
+  adresseSpeichern(a: { id?: string; name?: string; adresse?: string; weg?: boolean }): Promise<Antwort & { adressen?: Adresse[] }>;
+  /** Abholadresse eines gebuchten Termins ändern. anfrage: weite Anfahrt, Benny muss erst zusagen. */
+  abholungAendern(id: string, adresse: string): Promise<Antwort & { anfrage?: boolean }>;
+  /** Verschieben anfragen (Benny nimmt an oder lehnt ab). */
+  verschieben(id: string, datum: string, uhrzeit: string, adresse?: string): Promise<Antwort>;
+  /** Offene Änderungsanfrage zurückziehen */
+  zurueckziehen(id: string): Promise<Antwort>;
   /** was = Angebot.id oder 'offen'. Antwort mit dem Link zur Bezahlseite von Stripe. */
   /** was = 'offen' (alles auf einmal), 'termin' (ein Termin, dann mit dessen id) oder ein Angebot wie 'karte10' */
-  bezahlen(was: string, termin?: string): Promise<Antwort & { url?: string }>;
+  /** karte: mit dieser hinterlegten Karte direkt bezahlen. bezahlt: schon durch. url: Bezahlseite oder Bestätigung bei der Bank. */
+  bezahlen(was: string, termin?: string, karte?: string): Promise<Antwort & { url?: string; bezahlt?: boolean }>;
+  // Meine Daten, Steckbrief, Zahlungsarten (seit 1.3.0)
+  kontaktSpeichern(name: string, telefon: string): Promise<Antwort>;
+  /** Schickt einen Code an die neue Adresse. passwort nur, wenn eins festgelegt ist. */
+  mailNeu(neu: string, passwort?: string): Promise<Antwort>;
+  mailBestaetigen(code: string): Promise<Antwort>;
+  mailAbbrechen(): Promise<Antwort>;
+  steckbriefSpeichern(felder: Record<string, string>): Promise<Antwort>;
+  /** Antwort mit dem Link zur Seite von Stripe. Es wird nichts abgebucht. */
+  karteHinterlegen(): Promise<Antwort & { url?: string }>;
+  karteLoeschen(id: string): Promise<Antwort>;
+  karteStandard(id: string): Promise<Antwort>;
+  /** Nur Benny: Online-Buchung absagen. Der Kunde bekommt immer die Absage-Mail. */
+  terminAbsagen(buchung: string): Promise<Antwort>;
   mitteilungenAnmelden(geraet: string | null, an: boolean): Promise<Antwort>;
   zugangLoeschen(): Promise<Antwort>;
   abmelden(): Promise<Antwort>;

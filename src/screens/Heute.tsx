@@ -90,6 +90,7 @@ export function Heute() {
   const [tag, setTag] = useState<MeinTag | null>(null);
   const [laedt, setLaedt] = useState(false);
   const [beschaeftigt, setBeschaeftigt] = useState<string | null>(null);
+  const [fragt, setFragt] = useState<string | null>(null);
   const [meldung, setMeldung] = useState<{ text: string; fehler: boolean } | null>(null);
 
   const raus = useCallback(async () => { await abmelden(); melde('Bitte melde dich noch einmal an.'); }, [abmelden, melde]);
@@ -119,6 +120,22 @@ export function Heute() {
       if (e instanceof NichtAngemeldet) { await raus(); return; }
     }
     setBeschaeftigt(null);
+    await lade();
+  };
+
+  // Online-Buchung absagen: gilt sofort auf dem Server, der Kunde bekommt immer die Absage-Mail.
+  const absagen = async (h: RundenHund) => {
+    if (!h.buchung) return;
+    if (fragt !== h.buchung) { setFragt(h.buchung); return; }
+    setBeschaeftigt('ab' + h.buchung);
+    try {
+      const a = await api.terminAbsagen(h.buchung);
+      setMeldung({ text: a.text, fehler: !a.ok });
+    } catch (e) {
+      if (e instanceof NichtAngemeldet) { await raus(); return; }
+      setMeldung({ text: 'Das hat nicht geklappt. Bitte versuch es noch einmal.', fehler: true });
+    }
+    setBeschaeftigt(null); setFragt(null);
     await lade();
   };
 
@@ -195,6 +212,15 @@ export function Heute() {
                     </Pressable>
                   ) : null}
                   {h.hinweis ? <Text style={st.hinweis}>{h.hinweis}</Text> : null}
+                  {h.buchung && r.stand === 'geplant' ? (fragt === h.buchung ? (
+                    <View style={{ gap: 8 }}>
+                      <Leise klein>Termin von {h.hund} wirklich absagen? {h.halter || 'Der Kunde'} bekommt sofort eine Absage per E-Mail, die Zeit wird wieder frei.</Leise>
+                      <View style={{ flexDirection: 'row', gap: 10 }}>
+                        <Knopf text="Ja, absagen" klein onPress={() => absagen(h)} laedt={beschaeftigt === 'ab' + h.buchung} />
+                        <Knopf text="Nein" klein art="rand" onPress={() => setFragt(null)} aus={beschaeftigt === 'ab' + h.buchung} />
+                      </View>
+                    </View>
+                  ) : <TextLink rot text="Termin absagen" onPress={() => absagen(h)} />) : null}
                   {r.stand !== 'geplant' && d === heute && h.fotoGeht === false ? (
                     <Leise klein>Fotos gehen erst, wenn {h.halter || 'der Halter'} im Kundenbereich steht (im Kassenbuch „Kundenbereich aktualisieren“).</Leise>
                   ) : null}

@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
+import { AdressenKasten, TerminAendern } from '../aendern';
 import { api } from '../api';
 import { euro, tagKurz } from '../datum';
 import { WHATSAPP } from '../einstellungen';
 import { farbe } from '../theme';
 import { Angebot, Karte, KontoDaten, Termin } from '../typen';
+import { kartenName, standardKarte } from '../konto';
 import { H2, Hinweis, Kasten, Knopf, Laden, Leise, Pille, Seite, TextLink } from '../ui';
 
 function ZustandPille({ t, kommend }: { t: Termin; kommend: boolean }) {
@@ -50,6 +52,8 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
   const [sagtAb, setSagtAb] = useState(false);
   const [meldung, setMeldung] = useState<{ text: string; fehler: boolean } | null>(null);
   const [zahlt, setZahlt] = useState<string | null>(null);
+  const [aendert, setAendert] = useState<{ id: string; modus: 'adresse' | 'zeit' } | null>(null);
+  const [zieht, setZieht] = useState<string | null>(null);
 
   if (!daten) return <Seite titel="Termine" neuLaden={neuLaden} laedt={laedt}><Laden /></Seite>;
 
@@ -63,21 +67,46 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
   };
 
   // Bezahlt wird auf der Seite von Stripe im Browser. Kommt die App wieder nach vorn, lädt sie den neuen Stand.
-  const bezahlen = async (was: string, termin?: string) => {
+  // Mit hinterlegter Karte (karte) wird direkt abgebucht. Nur wenn die Bank eine Bestätigung will, öffnet sich deren Seite.
+  const bezahlen = async (was: string, termin?: string, karte?: string) => {
     setZahlt(termin ? 'termin:' + termin : was);
     setMeldung(null);
-    const a = await api.bezahlen(was, termin);
-    if (a.ok && a.url) {
+    const a = await api.bezahlen(was, termin, karte);
+    if (a.ok && !a.url) { setMeldung({ text: a.text || 'Danke, bezahlt!', fehler: false }); await neuLaden(); }
+    else if (a.ok && a.url) {
       try { await Linking.openURL(a.url); } catch { setMeldung({ text: 'Die Bezahlseite lässt sich auf diesem Handy nicht öffnen.', fehler: true }); }
     } else setMeldung({ text: a.text || 'Das hat nicht geklappt.', fehler: true });
     setZahlt(null);
   };
   const zahlen = daten.zahlen?.an ? daten.zahlen : null;
+  const sk = standardKarte(daten);
+  // Ein Bezahl-Knopf: mit hinterlegter Karte ein Tipp, darunter der Weg über die Bezahlseite
+  const zahlKnopf = (text: string, was: string, termin?: string, klein?: boolean, art?: 'voll' | 'rand') => {
+    const laeuft = zahlt === (termin ? 'termin:' + termin : was);
+    return sk ? (
+      <View style={{ gap: 8 }}>
+        <Knopf text={text} klein={klein} art={art} icon="card-outline" onPress={() => bezahlen(was, termin, sk.id)} laedt={laeuft} aus={!!zahlt} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14 }}>
+          <Text style={st.klein}>mit {kartenName(sk)}</Text>
+          <TextLink text="Andere Karte" onPress={() => { if (!zahlt) bezahlen(was, termin); }} />
+        </View>
+      </View>
+    ) : <Knopf text={text} klein={klein} art={art} icon="card-outline" onPress={() => bezahlen(was, termin)} laedt={laeuft} aus={!!zahlt} />;
+  };
   const karteNeu = !!daten.zahlen?.karteNeu;
   const angebot: Angebot | undefined = zahlen?.angebote.find((x) => x.id === 'karte10');
   const kaufKnopf = angebot && !karteNeu
-    ? <Knopf text={`Neue Karte kaufen · ${euro(angebot.betrag)}`} icon="card-outline" onPress={() => bezahlen(angebot.id)} laedt={zahlt === angebot.id} aus={!!zahlt} />
+    ? zahlKnopf(`Neue Karte kaufen · ${euro(angebot.betrag)}`, angebot.id)
     : undefined;
+
+  const zurueckziehen = async (id: string) => {
+    setZieht(id);
+    const a = await api.zurueckziehen(id);
+    setZieht(null);
+    setMeldung({ text: a.text || 'Das hat nicht geklappt.', fehler: !a.ok });
+    await neuLaden();
+  };
+  const geaendert = async (text: string, fehler: boolean) => { setAendert(null); setMeldung({ text, fehler }); await neuLaden(); };
 
   const vor = daten.name.trim().split(/\s+/)[0];
   const karten = daten.karten.filter((k) => k.gekauft > 0);
@@ -87,13 +116,31 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={st.wann}>{t.datum === daten.heute ? 'Heute' : tagKurz(t.datum)}{t.zeit ? ` · ${t.zeit} Uhr` : ''}</Text>
           <Text style={st.was}>{t.leistung}{t.anzahl > 1 ? ' × ' + t.anzahl : ''}{t.hund ? ' · ' + t.hund : ''}</Text>
+          {kommend && t.adresse ? <Text style={st.was}>Abholung: {t.adresse}</Text> : null}
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
           {t.zustand === 'offen' || t.zustand === 'bezahlt' ? <Text style={st.preis}>{euro(t.betrag)}</Text> : null}
           <ZustandPille t={t} kommend={kommend} />
         </View>
       </View>
-      {kommend && t.quelle === 'web' && frage === t.id ? (
+      {kommend && t.quelle === 'web' && t.wunsch ? (
+        <View style={st.wunsch}>
+          <Text style={st.wunschText}>
+            Änderung angefragt: {[t.wunsch.neueZeit ? `${tagKurz(t.wunsch.datum)} · ${t.wunsch.zeit} Uhr` : '', t.wunsch.neueAdresse ? 'Abholung ' + t.wunsch.adresse : ''].filter(Boolean).join(', ')}.
+            {' '}Ich melde mich per E-Mail, bis dahin bleibt alles wie oben.
+          </Text>
+          <TextLink text={zieht === t.id ? 'Wird zurückgezogen …' : 'Anfrage zurückziehen'} onPress={() => { if (!zieht) zurueckziehen(t.id); }} />
+        </View>
+      ) : null}
+      {kommend && t.quelle === 'web' && aendert?.id === t.id ? (
+        <TerminAendern t={t} daten={daten} modus={aendert.modus} fertig={geaendert} abbrechen={() => setAendert(null)} />
+      ) : kommend && t.quelle === 'web' && frage !== t.id && (t.adresseAenderbar || (t.verschiebbar && !t.wunsch)) ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 18 }}>
+          {t.adresseAenderbar ? <TextLink text="Abholadresse ändern" onPress={() => { setAendert({ id: t.id, modus: 'adresse' }); setFrage(null); setMeldung(null); }} /> : null}
+          {t.verschiebbar && !t.wunsch && t.art ? <TextLink text="Termin verschieben" onPress={() => { setAendert({ id: t.id, modus: 'zeit' }); setFrage(null); setMeldung(null); }} /> : null}
+        </View>
+      ) : null}
+      {kommend && t.quelle === 'web' && aendert?.id === t.id ? null : kommend && t.quelle === 'web' && frage === t.id ? (
         <View style={{ gap: 10 }}>
           <Text style={st.was}>Termin wirklich absagen?</Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -105,12 +152,12 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
         <TextLink text="Termin absagen" onPress={() => { setFrage(t.id); setMeldung(null); }} />
       ) : kommend ? (
         <Text style={st.klein}>
-          {t.quelle === 'web' ? `Weniger als ${daten.absageStd} Stunden bis zum Termin. Absagen bitte per ` : 'Ändern oder absagen: per '}
+          {t.quelle === 'web' ? `Weniger als ${daten.absageStd} Stunden bis zum Termin. Verschieben oder absagen bitte per ` : 'Ändern oder absagen: per '}
           <Text style={st.kleinLink} accessibilityRole="link" onPress={() => Linking.openURL(WHATSAPP)}>WhatsApp</Text>.
         </Text>
       ) : null}
       {zahlen?.termine && t.zustand === 'offen' && t.betrag > 0 && (kommend || t.sicher) ? (
-        <Knopf text={`Jetzt bezahlen · ${euro(t.betrag)}`} klein icon="card-outline" onPress={() => bezahlen('termin', t.id)} laedt={zahlt === 'termin:' + t.id} aus={!!zahlt} />
+        zahlKnopf(`Jetzt bezahlen · ${euro(t.betrag)}`, 'termin', t.id, true)
       ) : null}
     </View>
   );
@@ -135,13 +182,15 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
         {daten.kommend.length ? daten.kommend.map((t) => zeile(t, true)) : <Leise>Gerade steht kein Termin an.</Leise>}
       </Kasten>
 
+      {daten.adressen ? <AdressenKasten daten={daten} neuLaden={neuLaden} melde={(text, fehler) => setMeldung({ text, fehler })} /> : null}
+
       {daten.offen > 0 ? (
         <Kasten>
           <H2>Noch offen: {euro(daten.offen)}</H2>
           {zahlen ? (
             <>
               <Leise>Das kannst du gleich hier mit Karte bezahlen oder wie bisher beim nächsten Termin. Alles auf einmal oder unten im Verlauf jeden Termin einzeln.</Leise>
-              <Knopf text={`Alles bezahlen · ${euro(daten.offen)}`} icon="card-outline" onPress={() => bezahlen('offen')} laedt={zahlt === 'offen'} aus={!!zahlt} />
+              {zahlKnopf(`Alles bezahlen · ${euro(daten.offen)}`, 'offen')}
             </>
           ) : <Leise>Das kannst du einfach beim nächsten Termin bezahlen, bar oder mit Karte.</Leise>}
         </Kasten>
@@ -151,7 +200,7 @@ export function Termine({ daten, laedt, neuLaden, zumBuchen }: {
         <Kasten>
           <H2>{angebot.name}</H2>
           <Leise>{euro(angebot.betrag)}{angebot.hinweis ? ' · ' + angebot.hinweis : ''}. {karten.length ? 'Du kannst schon jetzt die nächste kaufen.' : 'Bezahlt wird sicher mit Karte, Apple Pay oder Google Pay.'}</Leise>
-          <Knopf text={`10er-Karte kaufen · ${euro(angebot.betrag)}`} art="rand" icon="card-outline" onPress={() => bezahlen(angebot.id)} laedt={zahlt === angebot.id} aus={!!zahlt} />
+          {zahlKnopf(`10er-Karte kaufen · ${euro(angebot.betrag)}`, angebot.id, undefined, false, 'rand')}
         </Kasten>
       ) : null}
 
@@ -194,4 +243,6 @@ const st = StyleSheet.create({
   preis: { fontSize: 15, fontWeight: '700', color: farbe.text },
   klein: { fontSize: 13, lineHeight: 18, color: farbe.leise },
   kleinLink: { color: farbe.gruen, textDecorationLine: 'underline', fontWeight: '600' },
+  wunsch: { backgroundColor: '#E4F0E9', borderRadius: 10, padding: 10, gap: 6 },
+  wunschText: { fontSize: 14, lineHeight: 20, color: farbe.text },
 });

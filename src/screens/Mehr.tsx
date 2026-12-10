@@ -8,6 +8,7 @@ import { MAIL, MODUS, SERVER, TELEFON, TELEFON_ANZEIGE, WHATSAPP } from '../eins
 import { erlaubnisHolen, geraeteAdresse } from '../mitteilungen';
 import { useSitzung } from '../sitzung';
 import { KontoDaten } from '../typen';
+import { MeineDaten, Steckbrief, Zahlungsarten } from '../konto';
 import { PasswortKasten } from './Passwort';
 import { farbe } from '../theme';
 import { H2, Hinweis, Kasten, Leise, Seite, TextLink } from '../ui';
@@ -56,7 +57,14 @@ export function Mehr({ mail, inhaber, mitteilungen, daten, neuLaden }: {
   };
 
   return (
-    <Seite titel="Mehr">
+    <Seite titel="Mehr" neuLaden={neuLaden}>
+      {!inhaber && daten && neuLaden ? (
+        <>
+          <MeineDaten daten={daten} neuLaden={neuLaden} melde={melde} />
+          <Zahlungsarten daten={daten} neuLaden={neuLaden} melde={melde} />
+          <Steckbrief daten={daten} neuLaden={neuLaden} melde={melde} />
+        </>
+      ) : null}
       {!inhaber ? (
         <Kasten>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { AdressWahl } from '../aendern';
 import { api } from '../api';
 import { tagLang, tagTeile } from '../datum';
 import { SERVER, TELEFON_ANZEIGE } from '../einstellungen';
@@ -24,7 +25,7 @@ export function Buchen({ daten, gebucht, zurueck }: {
   const [hund, setHund] = useState(daten?.hund ?? '');
   const [telefon, setTelefon] = useState(daten?.telefon ?? '');
   const [email, setEmail] = useState(daten?.mail ?? '');
-  const [adresse, setAdresse] = useState(daten?.adresse ?? '');
+  const [adresse, setAdresse] = useState(daten?.adressen?.[0]?.adresse ?? daten?.adresse ?? '');
   const [karte, setKarte] = useState(false);
   const [kartenzahlung, setKartenzahlung] = useState(false);   // Der Server bietet Bezahlen mit Karte an
   const [gleichZahlen, setGleichZahlen] = useState(true);
@@ -188,7 +189,9 @@ export function Buchen({ daten, gebucht, zurueck }: {
             <Feld titel="Name des Hundes" value={hund} onChangeText={setHund} />
             <Feld titel="Telefon / WhatsApp" value={telefon} onChangeText={setTelefon} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
             <Feld titel="E-Mail" zusatz="(für die Bestätigung)" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
-            <Feld titel="Abholadresse" value={adresse} onChangeText={setAdresse} placeholder="Straße, Hausnummer, Ort" autoComplete="street-address" textContentType="fullStreetAddress" />
+            {daten?.adressen?.length
+              ? <AdressWahl adressen={daten.adressen} wert={adresse} setWert={setAdresse} titel="Wo soll ich deinen Hund abholen?" />
+              : <Feld titel="Abholadresse" value={adresse} onChangeText={setAdresse} placeholder="Straße, Hausnummer, PLZ Ort" autoComplete="street-address" textContentType="fullStreetAddress" />}
             {karteMoeglich ? (
               <Haken an={karte} onPress={() => setKarte(!karte)}>
                 Über meine 10er-Karte abrechnen (noch {restKarte} {restKarte === 1 ? 'Runde' : 'Runden'} übrig).

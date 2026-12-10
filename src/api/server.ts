@@ -5,7 +5,7 @@
 // dazu Bennys Bereich „Mein Tag“ (runden, runde, foto). Die genaue Beschreibung liegt beim Projekt der Webseite.
 
 import { SERVER } from '../einstellungen';
-import { Anmeldung, Antwort, Api, Buchung, FreieZeiten, KontoDaten, MeinTag } from '../typen';
+import { Adresse, Anmeldung, Antwort, Api, Buchung, FreieZeiten, KontoDaten, MeinTag } from '../typen';
 
 let schluessel: string | null = null;
 export const setzeSchluessel = (s: string | null) => { schluessel = s; };
@@ -121,17 +121,68 @@ export const server: Api = {
     return j;
   },
   absagen: (id) => antwort('/app.php?aktion=absagen', { id }),
-  async bezahlen(was, termin) {
+
+  // --- Abholadressen und Termine ändern (seit 1.2.0) ---
+  async adresseSpeichern(a) {
+    const d: Record<string, string> = {};
+    if (a.id) d.id = a.id;
+    if (a.name !== undefined) d.name = a.name;
+    if (a.adresse !== undefined) d.adresse = a.adresse;
+    if (a.weg) d.weg = '1';
     try {
-      const j = await holen<{ ok?: boolean; text?: string; url?: string }>('/app.php?aktion=bezahlen', termin ? { was, termin } : { was });
+      const j = await holen<{ ok?: boolean; text?: string; adressen?: Adresse[] }>('/app.php?aktion=adresse', d);
+      return { ok: !!j.ok, text: j.text ?? (j.ok ? '' : 'Das hat nicht geklappt.'), adressen: Array.isArray(j.adressen) ? j.adressen : undefined };
+    } catch (e) {
+      if (e instanceof NichtAngemeldet) throw e;
+      return { ok: false, text: e instanceof Error ? e.message : KEINE_VERBINDUNG };
+    }
+  },
+  async abholungAendern(id, adresse) {
+    try {
+      const j = await holen<{ ok?: boolean; text?: string; anfrage?: boolean }>('/app.php?aktion=abholung', { id, adresse });
+      return { ok: !!j.ok, text: j.text ?? (j.ok ? '' : 'Das hat nicht geklappt.'), anfrage: !!j.anfrage };
+    } catch (e) {
+      if (e instanceof NichtAngemeldet) throw e;
+      return { ok: false, text: e instanceof Error ? e.message : KEINE_VERBINDUNG };
+    }
+  },
+  verschieben: (id, datum, uhrzeit, adresse) => antwort('/app.php?aktion=verschieben', adresse ? { id, datum, uhrzeit, adresse } : { id, datum, uhrzeit }),
+  zurueckziehen: (id) => antwort('/app.php?aktion=zurueckziehen', { id }),
+  async bezahlen(was, termin, karte) {
+    try {
+      const d: Record<string, string> = { was };
+      if (termin) d.termin = termin;
+      if (karte) d.karte = karte;
+      const j = await holen<{ ok?: boolean; text?: string; url?: string; bezahlt?: boolean }>('/app.php?aktion=bezahlen', d);
       // Nur eine Adresse von Stripe wird geöffnet.
       const url = typeof j.url === 'string' && /^https:\/\/[a-z0-9.-]+\.stripe\.com\//.test(j.url) ? j.url : undefined;
+      // Mit hinterlegter Karte ist die Zahlung oft sofort durch, dann gibt es keinen Link.
+      if (karte && j.ok && !url) return { ok: true, text: j.text ?? '', bezahlt: !!j.bezahlt };
       return { ok: !!j.ok && !!url, text: j.text ?? (url ? '' : 'Die Bezahlseite lässt sich gerade nicht öffnen.'), url };
     } catch (e) {
       if (e instanceof NichtAngemeldet) throw e;
       return { ok: false, text: e instanceof Error ? e.message : KEINE_VERBINDUNG };
     }
   },
+  // --- Meine Daten, Steckbrief, Zahlungsarten (seit 1.3.0) ---
+  kontaktSpeichern: (name, telefon) => antwort('/app.php?aktion=kontakt', { name, telefon }),
+  mailNeu: (neu, passwort) => antwort('/app.php?aktion=mailneu', passwort ? { neu, passwort } : { neu }),
+  mailBestaetigen: (code) => antwort('/app.php?aktion=mailbestaetigen', { code }),
+  mailAbbrechen: () => antwort('/app.php?aktion=mailabbrechen', {}),
+  steckbriefSpeichern: (felder) => antwort('/app.php?aktion=profil', felder),
+  async karteHinterlegen() {
+    try {
+      const j = await holen<{ ok?: boolean; text?: string; url?: string }>('/app.php?aktion=hinterlegen', {});
+      const url = typeof j.url === 'string' && /^https:\/\/[a-z0-9.-]+\.stripe\.com\//.test(j.url) ? j.url : undefined;
+      return { ok: !!j.ok && !!url, text: j.text ?? (url ? '' : 'Die Seite zum Hinterlegen lässt sich gerade nicht öffnen.'), url };
+    } catch (e) {
+      if (e instanceof NichtAngemeldet) throw e;
+      return { ok: false, text: e instanceof Error ? e.message : KEINE_VERBINDUNG };
+    }
+  },
+  karteLoeschen: (id) => antwort('/app.php?aktion=kartenweg', { karte: id }),
+  karteStandard: (id) => antwort('/app.php?aktion=standard', { karte: id }),
+  terminAbsagen: (buchung) => antwort('/app.php?aktion=stornieren', { buchung }),
   mitteilungenAnmelden: (geraet, an) => antwort('/app.php?aktion=geraet', { geraet: geraet ?? '', an: an ? '1' : '0' }),
   zugangLoeschen: () => antwort('/app.php?aktion=loeschen', {}),
   abmelden: () => antwort('/app.php?aktion=abmelden', {}),
