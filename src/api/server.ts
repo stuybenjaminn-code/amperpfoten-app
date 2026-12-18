@@ -5,7 +5,7 @@
 // dazu Bennys Bereich „Mein Tag“ (runden, runde, foto). Die genaue Beschreibung liegt beim Projekt der Webseite.
 
 import { SERVER } from '../einstellungen';
-import { Adresse, Anmeldung, Antwort, Api, Buchung, FreieZeiten, KontoDaten, MeinTag } from '../typen';
+import { Adresse, Anmeldung, Antwort, Api, Buchung, FreieZeiten, KbAnsicht, KontoDaten, MeinTag } from '../typen';
 
 let schluessel: string | null = null;
 export const setzeSchluessel = (s: string | null) => { schluessel = s; };
@@ -195,6 +195,21 @@ export const server: Api = {
     return { runden: j.runden ?? [], monat: j.monat ?? null, kassenbuch: j.kassenbuch || undefined };
   },
   rundeMelden: (id, stand) => antwort('/app.php?aktion=runde', { id, stand }),
+
+  async kassenbuch() {
+    const j = await holen<Partial<KbAnsicht> & { ok?: boolean; text?: string }>('/app.php?aktion=kassenbuch');
+    if (!j.ok) throw new Error(j.text ?? 'Das Kassenbuch kann gerade nicht geladen werden.');
+    return {
+      stand: j.stand ?? '', monat: j.monat ?? { monat: '', ein: 0, aus: 0, gewinn: 0 }, faellig: j.faellig ?? 0, offen: j.offen ?? 0,
+      eintraege: j.eintraege ?? [], ausgaben: j.ausgaben ?? [], kunden: j.kunden ?? [], leistungen: j.leistungen ?? [], kategorien: j.kategorien ?? [],
+      zahlarten: j.zahlarten ?? ['Bar', 'Karte', 'PayPal'], unterwegs: j.unterwegs ?? 0, tage: j.tage ?? 45, link: j.link || undefined,
+    };
+  },
+  kbNeu: (e) => {
+    const f: Record<string, string> = {};
+    for (const [k, v] of Object.entries(e)) if (v !== undefined && v !== null) f[k] = typeof v === 'boolean' ? (v ? '1' : '0') : String(v);
+    return antwort('/app.php?aktion=kbneu', f);
+  },
 
   async fotoSenden(rundeId, hundId, datei) {
     const fd = new FormData();

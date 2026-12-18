@@ -64,6 +64,8 @@ export const api: Api = {
   meinTag: (...a) => quelle().meinTag(...a),
   rundeMelden: (...a) => quelle().rundeMelden(...a),
   fotoSenden: (...a) => quelle().fotoSenden(...a),
+  kassenbuch: (...a) => quelle().kassenbuch(...a),
+  kbNeu: (...a) => quelle().kbNeu(...a),
 };
 
 /** Woher die App ein Foto lädt: Beispielbilder direkt, echte Fotos mit dem Schlüssel vom Server. */

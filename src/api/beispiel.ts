@@ -3,11 +3,11 @@
 
 import { heuteIso, plusTage } from '../datum';
 import {
-  Adresse, Anmeldung, Antwort, Api, Buchung, FreieZeiten, FreierTag, KontoDaten, LEISTUNGEN, Leistung, MeinTag, Monat, Runde, RundenStand, Termin,
+  Adresse, Anmeldung, Antwort, Api, Buchung, FreieZeiten, FreierTag, KbAnsicht, KbEintrag, KontoDaten, LEISTUNGEN, Leistung, MeinTag, Monat, Runde, RundenStand, Termin,
 } from '../typen';
 
 const warte = (ms = 350) => new Promise<void>((r) => setTimeout(r, ms));
-const GRUPPE = ['07:00', '09:00', '11:00', '13:00', '15:00', '17:00', '19:00'];
+const GRUPPE = ['09:00', '11:00', '13:00', '15:00', '17:00', '19:00'];
 const EINZEL = ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00'];
 const PREIS: Record<Leistung, number> = { gruppe: 18.5, einzel30: 15, einzel60: 30, kennenlernen: 0 };
 
@@ -31,6 +31,58 @@ function beispielMonat(): Monat {
   const summe = (zustand: string) => zeilen.filter((x) => x.zustand === zustand).reduce((n, x) => n + x.betrag, 0);
   return { tage: 30, von: plusTage(h, -30), stand: new Date().toISOString(), eingenommen: summe('bezahlt'), offen: summe('offen'), zeilen };
 }
+
+/** Kassenbuch für die Vorschau. Erfundene Namen und Zahlen. */
+function beispielKassenbuch(): KbAnsicht {
+  const h = heuteIso();
+  let n = 0;
+  const e = (tage: number, zeit: string, leistung: string, hund: string, wer: string, betrag: number, zustand: KbEintrag['zustand'], zahlart = '', neu?: KbEintrag['neu']): KbEintrag =>
+    ({ id: 'b' + ++n, datum: plusTage(h, tage), zeit, leistung, hund, wer, betrag, zustand: zustand === 'offen' && tage > 0 ? 'geplant' : zustand,
+      zahlart, bezahltAm: zustand === 'bezahlt' ? plusTage(h, Math.min(tage, 0)) : '', ...(neu ? { neu } : {}) });
+  const eintraege = [
+    e(-9, '13:00', 'Gruppen-Gassi (2 Std.)', 'Frieda', 'Tom', 18.5, 'offen'),
+    e(-6, '09:00', 'Gruppen-Gassi (2 Std.)', 'Nala', 'Jonas', 18.5, 'offen'),
+    e(-5, '17:00', 'Einzel-Gassi 30 Min.', 'Oskar', 'Lea', 15, 'bezahlt', 'Bar'),
+    e(-3, '09:00', 'Gruppen-Gassi (2 Std.)', 'Emil', 'Petra', 18.5, 'bezahlt', 'Karte'),
+    e(-2, '13:00', 'Gruppen-Gassi (2 Std.)', 'Balu', 'Anna', 0, 'karte', '10er-Karte'),
+    e(-1, '11:00', 'Einzel-Gassi 60 Min.', 'Oskar', 'Lea', 30, 'offen'),
+    e(0, '09:00', 'Gruppen-Gassi (2 Std.)', 'Nala', 'Jonas', 18.5, 'offen'),
+    e(0, '09:00', 'Gruppen-Gassi (2 Std.)', 'Emil', 'Petra', 18.5, 'bezahlt', 'PayPal'),
+    e(1, '09:00', 'Gruppen-Gassi (2 Std.)', 'Balu', 'Anna', 0, 'karte', '10er-Karte'),
+    e(1, '15:00', 'Einzel-Gassi 30 Min.', 'Kalle', 'Sophie', 15, 'offen', '', 'online'),
+    e(2, '11:00', 'Gruppen-Gassi (2 Std.)', 'Frieda', 'Tom', 18.5, 'offen'),
+    e(4, '17:00', 'Kennenlernrunde', 'Mila', 'Jan', 0, 'frei'),
+  ];
+  return {
+    stand: new Date(Date.now() - 50 * 60000).toISOString(), link: 'https://amperpfoten.de',
+    monat: { monat: h.slice(0, 7), ein: 412.5, aus: 86.4, gewinn: 326.1 },
+    faellig: 0, offen: 0, eintraege, unterwegs: 0, tage: 45,
+    ausgaben: [
+      { id: 'a1', datum: plusTage(h, -1), text: 'Tanken', kategorie: 'Fahrtkosten', betrag: 52.4 },
+      { id: 'a2', datum: plusTage(h, -4), text: 'Leckerli und Kotbeutel', kategorie: 'Material und Leckerli', betrag: 34 },
+    ],
+    kunden: [
+      { ref: 'b7', wer: 'Jonas', hund: 'Nala', preise: { gruppe: 18.5 }, karte: 0 },
+      { ref: 'b9', wer: 'Anna', hund: 'Balu', preise: { gruppe: 18.5 }, karte: 6 },
+      { ref: 'b8', wer: 'Petra', hund: 'Emil', preise: { gruppe: 18.5 }, karte: 0 },
+      { ref: 'b6', wer: 'Lea', hund: 'Oskar', preise: { einzel30: 15, einzel60: 30 }, karte: 0 },
+      { ref: 'b11', wer: 'Tom', hund: 'Frieda', preise: { gruppe: 18.5 }, karte: 0 },
+    ],
+    leistungen: [
+      { key: 'gruppe', name: 'Gruppen-Gassi (2 Std.)', preis: 18.5 }, { key: 'einzel30', name: 'Einzel-Gassi 30 Min.', preis: 15 },
+      { key: 'einzel60', name: 'Einzel-Gassi 60 Min.', preis: 30 }, { key: 'karte10', name: '10er-Karte Gruppe', preis: 166.5 },
+      { key: 'kennenlernen', name: 'Kennenlernrunde', preis: 0 }, { key: 'sonstiges', name: 'Sonstiges', preis: 0 },
+    ],
+    kategorien: ['Fahrtkosten', 'Versicherung', 'Material und Leckerli', 'Werbung', 'Webseite und Software', 'Telefon', 'Fortbildung', 'Gebühren', 'Sonstiges'],
+    zahlarten: ['Bar', 'Karte', 'PayPal'],
+  };
+}
+let kb: KbAnsicht | null = null;
+/** Summen wie auf dem Server: fällig = vorbei und offen, offen = alles Unbezahlte */
+const kbSummen = (k: KbAnsicht): KbAnsicht => {
+  const s = (f: (x: KbEintrag) => boolean) => Math.round(k.eintraege.filter(f).reduce((n, x) => n + x.betrag, 0) * 100) / 100;
+  return { ...k, faellig: s((x) => x.zustand === 'offen'), offen: s((x) => x.zustand === 'offen' || x.zustand === 'geplant') };
+};
 
 function anfang(): { konto: KontoDaten; runden: Runde[] } {
   const h = heuteIso();
@@ -312,6 +364,47 @@ export const beispiel: Api = {
     r.stand = neu;
     const namen = r.hunde.map((h) => h.halter.split(' ')[0]).join(', ');
     return { ok: true, text: `Mitteilung geschickt an: ${namen}.` };
+  },
+
+  async kassenbuch() {
+    await warte(200);
+    if (!kb) kb = beispielKassenbuch();
+    return JSON.parse(JSON.stringify(kbSummen(kb))) as KbAnsicht;
+  },
+
+  async kbNeu(e) {
+    await warte();
+    if (!kb) kb = beispielKassenbuch();
+    const k = kb;
+    const h = heuteIso();
+    const zahl = (v?: string) => Math.round((parseFloat(String(v ?? '').replace(',', '.')) || 0) * 100) / 100;
+    if (e.art === 'bezahlt') {
+      const x = k.eintraege.find((y) => y.id === e.doc);
+      if (!x || (x.zustand !== 'offen' && x.zustand !== 'geplant')) return { ok: false, text: 'Dieser Eintrag ist schon bezahlt.' };
+      Object.assign(x, { zustand: 'bezahlt', zahlart: e.zahlart, bezahltAm: h, neu: 'app' });
+      k.monat.ein += x.betrag; k.monat.gewinn = k.monat.ein - k.monat.aus; k.unterwegs++;
+      return { ok: true, text: `Abgehakt: ${x.hund || x.wer} ist bezahlt. Das Kassenbuch übernimmt es beim nächsten Öffnen. (Vorschau)` };
+    }
+    if (e.art === 'termin') {
+      const v = e.wie ? k.kunden.find((y) => y.ref === e.wie) : undefined;
+      const l = k.leistungen.find((y) => y.key === e.leistung);
+      if (!l) return { ok: false, text: 'Bitte wähl eine Leistung.' };
+      if (!v && (e.kunde ?? '').trim().length < 2) return { ok: false, text: 'Bitte gib den Namen des Kunden ein.' };
+      const betrag = e.karte ? 0 : zahl(e.betrag);
+      const zu: KbEintrag['zustand'] = e.karte ? 'karte' : betrag <= 0 ? 'frei' : e.bezahlt ? 'bezahlt' : e.datum > h ? 'geplant' : 'offen';
+      k.eintraege.push({ id: 'n' + Date.now(), datum: e.datum, zeit: e.uhrzeit ?? '', leistung: l.name, hund: v ? v.hund : e.hund ?? '', wer: v ? v.wer : (e.kunde ?? '').split(' ')[0],
+        betrag, zustand: zu, zahlart: e.bezahlt ? e.zahlart : '', bezahltAm: e.bezahlt ? h : '', neu: 'app' });
+      k.eintraege.sort((a, b) => (a.datum + a.zeit).localeCompare(b.datum + b.zeit));
+      if (zu === 'bezahlt') { k.monat.ein += betrag; k.monat.gewinn = k.monat.ein - k.monat.aus; }
+      k.unterwegs++;
+      return { ok: true, text: `Eingetragen: ${v ? v.hund : e.hund || e.kunde}. Das Kassenbuch übernimmt es beim nächsten Öffnen. (Vorschau)` };
+    }
+    const betrag = zahl(e.betrag);
+    if (betrag <= 0) return { ok: false, text: 'Bitte gib den Betrag ein.' };
+    if (!e.text.trim()) return { ok: false, text: 'Bitte schreib kurz, wofür (zum Beispiel „Tanken“).' };
+    k.ausgaben.unshift({ id: 'n' + Date.now(), datum: e.datum, text: e.text.trim(), kategorie: e.kategorie, betrag, neu: 'app' });
+    k.monat.aus += betrag; k.monat.gewinn = k.monat.ein - k.monat.aus; k.unterwegs++;
+    return { ok: true, text: `Ausgabe eingetragen: ${e.text.trim()}. (Vorschau)` };
   },
 
   async fotoSenden(rundeId, hundId) {
