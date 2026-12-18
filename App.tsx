@@ -9,6 +9,7 @@ import { INHABER_ANSICHT } from './src/einstellungen';
 import { Anmelden, perCode } from './src/screens/Anmelden';
 import { Buchen } from './src/screens/Buchen';
 import { Heute } from './src/screens/Heute';
+import { Kassenbuch } from './src/screens/Kassenbuch';
 import { Mehr } from './src/screens/Mehr';
 import { PasswortKasten } from './src/screens/Passwort';
 import { Runden } from './src/screens/Runden';
@@ -28,6 +29,7 @@ const KUNDE: Reiter[] = [
 ];
 const INHABER: Reiter[] = [
   { id: 'heute', name: 'Mein Tag', icon: 'paw-outline', iconAn: 'paw' },
+  { id: 'kassenbuch', name: 'Kassenbuch', icon: 'wallet-outline', iconAn: 'wallet' },
   { id: 'mehr', name: 'Mehr', icon: 'ellipsis-horizontal-circle-outline', iconAn: 'ellipsis-horizontal-circle' },
 ];
 
@@ -128,6 +130,7 @@ function Inhalt() {
     ? <Buchen daten={null} gebucht={() => {}} zurueck={() => setGastBucht(false)} />
     : <Anmelden zumBuchen={() => setGastBucht(true)} />;
   else if (aktiv === 'heute') seite = <Heute />;
+  else if (aktiv === 'kassenbuch') seite = <Kassenbuch />;
   else if (aktiv === 'termine') seite = <Termine daten={daten} laedt={laedt} neuLaden={lade} zumBuchen={() => setAktiv('buchen')} />;
   else if (aktiv === 'buchen') seite = <Buchen key={daten ? 'mit' : 'ohne'} daten={daten} gebucht={lade} />;
   else if (aktiv === 'runden') seite = <Runden daten={daten} laedt={laedt} neuLaden={lade} />;
