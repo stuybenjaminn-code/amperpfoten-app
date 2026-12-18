@@ -1,5 +1,5 @@
 // Bennys Bereich: die Runden von heute und morgen, mit einem Tipp Bescheid geben und Fotos schicken.
-// Darunter die Buchungen der letzten 30 Tage aus dem Kassenbuch und der Weg ins Kassenbuch.
+// Das Kassenbuch hat seit 1.4.0 einen eigenen Reiter.
 
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -7,83 +7,18 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, istBeispiel, NichtAngemeldet } from '../api';
-import { euro, heuteIso, tagKurz, tagLang } from '../datum';
+import { heuteIso, tagLang } from '../datum';
 import { zeigeAufDiesemGeraet } from '../mitteilungen';
 import { useSitzung } from '../sitzung';
 import { farbe, radius } from '../theme';
-import { MeinTag, Monat, MonatsZeile, Runde, RundenHund } from '../typen';
-import { H2, Hinweis, Kasten, Knopf, Laden, Leise, Pille, Seite, TextLink } from '../ui';
+import { MeinTag, Runde, RundenHund } from '../typen';
+import { Hinweis, Kasten, Knopf, Laden, Leise, Pille, Seite, TextLink } from '../ui';
 
 const karte = (adresse: string) =>
   Linking.openURL((Platform.OS === 'ios' ? 'http://maps.apple.com/?q=' : 'https://www.google.com/maps/search/?api=1&query=') + encodeURIComponent(adresse));
 const anrufen = (nummer: string) => Linking.openURL('tel:' + nummer.replace(/[^0-9+]/g, ''));
 
-/** 01.12., 20:15 Uhr aus einem Zeitpunkt des Servers. */
-const standText = (s: string) => {
-  const d = new Date(s);
-  if (!s || isNaN(d.getTime())) return '';
-  const z = (n: number) => String(n).padStart(2, '0');
-  return `${z(d.getDate())}.${z(d.getMonth() + 1)}., ${z(d.getHours())}:${z(d.getMinutes())} Uhr`;
-};
 
-const ZUSTAND: Record<string, { text: string; art: 'gut' | 'neutral' | 'offen' | 'weg' }> = {
-  bezahlt: { text: 'Bezahlt', art: 'gut' },
-  offen: { text: 'Offen', art: 'offen' },
-  karte: { text: '10er-Karte', art: 'neutral' },
-  frei: { text: 'Kostenlos', art: 'neutral' },
-};
-
-function Zeile({ z }: { z: MonatsZeile }) {
-  const zu = ZUSTAND[z.zustand] ?? { text: z.zustand, art: 'neutral' as const };
-  return (
-    <View style={st.zeile}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={st.zeileWer}>{z.wer || 'Ohne Namen'}</Text>
-        <Text style={st.zeileUnter}>{tagKurz(z.datum)}{z.zeit ? ` · ${z.zeit}` : ''} · {z.leistung}</Text>
-      </View>
-      <View style={{ alignItems: 'flex-end', gap: 4 }}>
-        <Text style={st.zeileBetrag}>{z.zustand === 'karte' || z.zustand === 'frei' ? '–' : euro(z.betrag)}</Text>
-        <Pille text={zu.text} art={zu.art} />
-      </View>
-    </View>
-  );
-}
-
-function LetzteTage({ monat }: { monat: Monat | null }) {
-  const [offen, setOffen] = useState(false);
-  if (!monat) {
-    return (
-      <Kasten>
-        <H2>Letzte 30 Tage</H2>
-        <Leise>Hier stehen deine Buchungen mit den Summen, sobald das Kassenbuch sie übertragen hat. Tipp dafür im Kassenbuch einmal auf „Kundenbereich aktualisieren“.</Leise>
-      </Kasten>
-    );
-  }
-  const stand = standText(monat.stand);
-  return (
-    <Kasten>
-      <H2>Letzte {monat.tage} Tage</H2>
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <View style={st.summe} accessible accessibilityLabel={`Eingenommen ${euro(monat.eingenommen)}`}>
-          <Text style={st.summeTitel}>Eingenommen</Text>
-          <Text style={st.summeZahl}>{euro(monat.eingenommen)}</Text>
-        </View>
-        <View style={[st.summe, monat.offen > 0 && { backgroundColor: farbe.orangeHell }]} accessible accessibilityLabel={`Noch offen ${euro(monat.offen)}`}>
-          <Text style={st.summeTitel}>Noch offen</Text>
-          <Text style={st.summeZahl}>{euro(monat.offen)}</Text>
-        </View>
-      </View>
-      <Leise klein>
-        {monat.zeilen.length === 1 ? '1 Buchung' : `${monat.zeilen.length} Buchungen`} seit {tagKurz(monat.von)}
-        {stand ? ` Stand aus dem Kassenbuch: ${stand}.` : ''}
-      </Leise>
-      {monat.zeilen.length > 0 ? (
-        <TextLink text={offen ? 'Buchungen ausblenden' : 'Buchungen zeigen'} onPress={() => setOffen(!offen)} />
-      ) : null}
-      {offen ? monat.zeilen.map((z, i) => <Zeile key={i} z={z} />) : null}
-    </Kasten>
-  );
-}
 
 export function Heute() {
   const { abmelden, melde } = useSitzung();
@@ -161,7 +96,6 @@ export function Heute() {
   const tage = [...new Set(runden.map((r) => r.datum))].sort();
   const rundenHeute = runden.filter((r) => r.datum === heute);
   const hundeHeute = rundenHeute.reduce((n, r) => n + r.hunde.length, 0);
-  const kassenbuch = tag.kassenbuch;
 
   return (
     <Seite
@@ -240,15 +174,6 @@ export function Heute() {
 
       {runden.length > 0 ? <Leise klein>Mit jedem Knopf bekommen die Halter dieser Runde, die die App haben, eine Mitteilung aufs Handy.</Leise> : null}
 
-      <LetzteTage monat={tag.monat} />
-
-      {kassenbuch ? (
-        <Kasten>
-          <H2>Kassenbuch</H2>
-          <Leise>Buchungen eintragen, Zahlungen abhaken, stornieren: Das machst du weiter im Kassenbuch. Es öffnet sich im Browser.</Leise>
-          <Knopf text="Kassenbuch öffnen" art="rand" icon="book-outline" onPress={() => Linking.openURL(kassenbuch)} />
-        </Kasten>
-      ) : null}
     </Seite>
   );
 }

@@ -65,21 +65,22 @@ export function Mehr({ mail, inhaber, mitteilungen, daten, neuLaden }: {
           <Steckbrief daten={daten} neuLaden={neuLaden} melde={melde} />
         </>
       ) : null}
-      {!inhaber ? (
-        <Kasten>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <H2>Mitteilungen</H2>
-              <Leise>Ich sage dir Bescheid, wenn dein Hund abgeholt ist, wenn die Runde zu Ende ist und wenn es ein neues Foto gibt.</Leise>
-            </View>
-            <Switch
-              value={an} onValueChange={schalten} accessibilityLabel="Mitteilungen aufs Handy"
-              trackColor={{ true: farbe.gruen2, false: '#CFC6B4' }} thumbColor={farbe.weiss}
-            />
+      {/* Seit 1.4.0 auch für Benny: neue Buchungen, Anfragen, Absagen und Änderungswünsche aufs Handy */}
+      <Kasten>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <H2>Mitteilungen</H2>
+            <Leise>{inhaber
+              ? 'Bei jeder neuen Buchung, Anfrage, Absage und jedem Verschiebe-Wunsch bekommst du eine Mitteilung aufs Handy.'
+              : 'Ich sage dir Bescheid, wenn dein Hund abgeholt ist, wenn die Runde zu Ende ist und wenn es ein neues Foto gibt.'}</Leise>
           </View>
-          {hinweis ? <Hinweis text={hinweis} fehler /> : null}
-        </Kasten>
-      ) : null}
+          <Switch
+            value={an} onValueChange={schalten} accessibilityLabel="Mitteilungen aufs Handy"
+            trackColor={{ true: farbe.gruen2, false: '#CFC6B4' }} thumbColor={farbe.weiss}
+          />
+        </View>
+        {hinweis ? <Hinweis text={hinweis} fehler /> : null}
+      </Kasten>
 
       {!inhaber ? (
         <Kasten>
