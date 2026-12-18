@@ -3,10 +3,10 @@
 export type Leistung = 'gruppe' | 'einzel30' | 'einzel60' | 'kennenlernen';
 
 export const LEISTUNGEN: { id: Leistung; name: string; dauer: string; preis: string; hinweis: string }[] = [
-  { id: 'gruppe', name: 'Gruppen-Gassi', dauer: '2 Stunden', preis: '18,50 €', hinweis: 'Gruppenrunden starten um 7, 9, 11, 13, 15, 17 und 19 Uhr und dauern 2 Stunden.' },
+  { id: 'gruppe', name: 'Gruppen-Gassi', dauer: '2 Stunden', preis: '18,50 €', hinweis: 'Gruppenrunden starten um 9, 11, 13, 15, 17 und 19 Uhr und dauern 2 Stunden.' },
   { id: 'einzel30', name: 'Einzel-Gassi', dauer: '30 Minuten', preis: '15 €', hinweis: '30 Minuten Gassi, plus Abholen und Zurückbringen.' },
   { id: 'einzel60', name: 'Einzel-Gassi', dauer: '60 Minuten', preis: '30 €', hinweis: '60 Minuten Gassi, plus Abholen und Zurückbringen.' },
-  { id: 'kennenlernen', name: 'Kennenlernrunde', dauer: 'ca. 1 Stunde', preis: 'kostenlos', hinweis: 'Ich komme zu dir, wir lernen uns etwa eine Stunde kennen.' },
+  { id: 'kennenlernen', name: 'Kennenlernrunde', dauer: 'ca. 1 Stunde', preis: 'kostenlos', hinweis: 'Wir drehen zusammen eine Kennenlern-Gassi-Runde von etwa einer Stunde.' },
 ];
 
 export type FreieZeit = { zeit: string; plaetze: number };
@@ -163,6 +163,36 @@ export type MeinTag = {
   kassenbuch?: string;
 };
 
+// Kassenbuch in der App (seit 1.4.0). Stand der letzten Übertragung aus dem Kassenbuch, dazu neue Online-Buchungen und was in der App eingetragen wurde.
+/** offen = Termin vorbei und nicht bezahlt (im Kassenbuch „Fällig“), geplant = kommt noch und ist nicht bezahlt */
+export type KbZustand = 'bezahlt' | 'offen' | 'geplant' | 'karte' | 'frei';
+export type KbEintrag = {
+  id: string; datum: string; zeit: string; leistung: string; hund: string; wer: string; betrag: number; zustand: KbZustand;
+  zahlart: string; bezahltAm: string;
+  /** online: online gebucht, noch nicht im Kassenbuch. app: in der App eingetragen oder abgehakt, noch unterwegs ins Kassenbuch. */
+  neu?: 'online' | 'app';
+};
+export type KbAusgabe = { id: string; datum: string; text: string; kategorie: string; betrag: number; neu?: 'app' };
+/** Vorlage zum schnellen Eintragen: Kunde und Hund mit dem letzten Preis je Leistung. karte = Runden auf der 10er-Karte übrig. */
+export type KbKunde = { ref: string; wer: string; hund: string; preise: Record<string, number>; karte: number };
+export type KbLeistung = { key: string; name: string; preis: number };
+export type KbAnsicht = {
+  /** Zeitpunkt der letzten Übertragung aus dem Kassenbuch. Leer: noch nie übertragen. */
+  stand: string;
+  monat: { monat: string; ein: number; aus: number; gewinn: number };
+  faellig: number; offen: number;
+  eintraege: KbEintrag[]; ausgaben: KbAusgabe[]; kunden: KbKunde[]; leistungen: KbLeistung[]; kategorien: string[]; zahlarten: string[];
+  /** So viele Einträge aus der App hat das Kassenbuch noch nicht übernommen. */
+  unterwegs: number;
+  tage: number;
+  /** Adresse des Kassenbuchs im Browser */
+  link?: string;
+};
+export type KbNeu =
+  | { art: 'bezahlt'; doc: string; zahlart: string }
+  | { art: 'termin'; wie?: string; kunde?: string; hund?: string; leistung: string; datum: string; uhrzeit?: string; betrag?: string; karte?: boolean; bezahlt?: boolean; zahlart: string }
+  | { art: 'ausgabe'; datum: string; betrag: string; kategorie: string; text: string; zahlart: string };
+
 export interface Api {
   freieZeiten(leistung: Leistung, von?: string): Promise<FreieZeiten>;
   /** url: Bezahlseite von Stripe, wenn gleich mit Karte gezahlt werden soll. Der Termin ist dann schon gebucht. */
@@ -206,4 +236,7 @@ export interface Api {
   rundeMelden(id: string, stand: RundenStand): Promise<Antwort>;
   /** hundId = RundenHund.id */
   fotoSenden(rundeId: string, hundId: string, datei: string): Promise<Antwort>;
+  /** Nur Benny: Kassenbuch in der App (seit 1.4.0) */
+  kassenbuch(): Promise<KbAnsicht>;
+  kbNeu(e: KbNeu): Promise<Antwort>;
 }
